@@ -128,6 +128,32 @@ def test_packing_rejects_out_of_vocab_ids_with_context():
         _rows([([VOCAB], None)], 4)
 
 
+def test_packing_drops_a_row_with_no_supervised_position():
+    """A Stage-B row made only of prompt tokens must never reach the loss.
+
+    One user turn longer than ``seq_len`` fills a whole row with masked-out
+    tokens. ``masked_cross_entropy`` raises when a batch has zero supervised
+    positions, which would end the run — and the same row would come back on
+    every resume, so the run could never get past it.
+    """
+    docs = [([5] * 8, [0] * 8), ([6] * 4, [1] * 4)]
+    rows = _rows(docs, 4)
+    # The two all-prompt rows are dropped; the supervised row survives.
+    assert rows == [([6] * 4, [1] * 4)]
+
+
+def test_stream_never_emits_an_unsupervised_row():
+    """The stream-level version: a long user turn yields no all-masked row."""
+    def source(epoch, skip):
+        yield ([5] * 10, [0] * 10)      # one long user turn: all prompt
+        yield ([6] * 4, [1] * 4)        # a supervised assistant turn
+
+    rows = list(data.RowStream(source, seq_len=4, vocab_size=VOCAB, epochs=1))
+    assert rows, "the supervised turn must still reach the stream"
+    assert all(sum(row.mask) > 0 for row in rows), (
+        "every emitted row of a masked stream must supervise something")
+
+
 def test_validate_ids_reports_the_where():
     with pytest.raises(ValueError, match="document 7"):
         data.validate_ids([1, 999], VOCAB, where="document 7")

@@ -195,6 +195,13 @@ def pack_pairs(
     ``leftover`` is the packer's remaining buffer **after** this row. The caller
     that needs resumability stores the final ``leftover`` in the checkpoint, so
     it can seed :class:`RowStream` and continue at the same token boundary.
+
+    A **masked** stream (Stage B) never emits a row with no supervised position:
+    one user turn longer than ``seq_len`` would otherwise fill a whole row with
+    prompt tokens, and a batch whose mask is all zeros makes
+    ``masked_cross_entropy`` raise (it has nothing to average over) — which
+    would kill the run, and the same row would come back on every resume. Such
+    a row carries nothing to learn from, so it is dropped.
     """
     if seq_len <= 0:
         raise ValueError("seq_len must be positive")
@@ -215,12 +222,18 @@ def pack_pairs(
             ids = ids[seq_len:]
             if mask is not None:
                 mask = mask[seq_len:]
+            if row_mask is not None and not any(row_mask):
+                # Nothing in this row is supervised (a prompt turn longer than
+                # seq_len). It is not a training example, and keeping it would
+                # make the loss raise on a batch with zero supervised positions.
+                continue
             yield (row_ids, row_mask), (list(ids), None if mask is None else list(mask))
     if ids and not drop_last:
         pad = seq_len - len(ids)
         row_ids = ids + [pad_id] * pad
         row_mask = None if mask is None else mask + [0] * pad
-        yield (row_ids, row_mask), ([], None)
+        if row_mask is None or any(row_mask):
+            yield (row_ids, row_mask), ([], None)
 
 
 # ---------------------------------------------------------------------------
