@@ -297,6 +297,66 @@ def test_stage_b_init_refuses_an_untagged_checkpoint(notebook):
     assert {"w": 0} not in loaded
 
 
+def _list_checkpoint_candidates(directory: str) -> List[str]:
+    """``scripts.train_oasst1.list_checkpoint_candidates``, faithfully.
+
+    The real one calls ``os.listdir``, so a stage-a directory that has never
+    been created raises ``FileNotFoundError`` — which is exactly the case the
+    notebook's Stage-B branch has to survive.
+    """
+    entries = []
+    for name in os.listdir(directory):
+        match = re.match(r"^step-(\d+)\.pt$", name)
+        if match:
+            entries.append((int(match.group(1)), os.path.join(directory, name)))
+    entries.sort(key=lambda pair: pair[0], reverse=True)
+    return [path for _, path in entries]
+
+
+def _run_stage_b_init_branch(notebook: Dict[str, Any], *, out_root: str,
+                             allow_random_init: bool) -> Dict[str, Any]:
+    """Execute cell 8's Stage-B initialisation branch (module level, not a def)."""
+    cell = _cell(notebook, "# 8. Model -> GPU")
+    block = cell[cell.index("STAGE_A_TOKENS_TRAINED = 0"):
+                 cell.index("def forward_loss(")]
+    namespace = {
+        "STAGE": stages.STAGE_B, "STAGE_B": stages.STAGE_B, "RESUME": False,
+        "STAGE_A_INIT_CKPT": "", "OUT_ROOT": out_root,
+        "ALLOW_STAGE_B_FROM_RANDOM_INIT": allow_random_init,
+        "list_checkpoint_candidates": _list_checkpoint_candidates,
+        "initialise_from_stage_a": lambda path: 4_000_000_000,
+        "os": os,
+    }
+    _exec_source(block, namespace, "stage-b-init")
+    return namespace
+
+
+def test_stage_b_without_a_stage_a_directory_refuses_with_the_reason(
+        notebook, tmp_path):
+    """No stage-a directory yet must raise the notebook's own diagnosis.
+
+    ``list_checkpoint_candidates`` raises ``FileNotFoundError`` from
+    ``os.listdir`` when Stage A never wrote anything; letting that escape hid
+    the instructive error below it (and pointed the reader at os.listdir).
+    """
+    with pytest.raises(FileNotFoundError) as excinfo:
+        _run_stage_b_init_branch(notebook, out_root=str(tmp_path / "runs"),
+                                 allow_random_init=False)
+    message = str(excinfo.value)
+    assert "no Stage-A checkpoint was found" in message
+    assert "run Stage A first" in message
+
+
+def test_stage_b_random_init_ablation_is_reachable_without_a_stage_a_dir(
+        notebook, tmp_path):
+    """``ALLOW_STAGE_B_FROM_RANDOM_INIT=True`` must work with an empty run root."""
+    buffer = io.StringIO()
+    with contextlib.redirect_stdout(buffer):
+        namespace = _run_stage_b_init_branch(
+            notebook, out_root=str(tmp_path / "runs"), allow_random_init=True)
+    assert "ALLOW_STAGE_B_FROM_RANDOM_INIT=True" in buffer.getvalue()
+    assert namespace["STAGE_A_TOKENS_TRAINED"] == 0
+
 # ---------------------------------------------------------------------------
 # Fix 5 — the checkpoint inspection cell survives missing metadata
 # ---------------------------------------------------------------------------
