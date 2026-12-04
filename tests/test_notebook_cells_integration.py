@@ -679,3 +679,54 @@ def test_cell_9_on_checkpoint_records_the_cumulative_elapsed(notebook, tmp_path)
     assert state["elapsed_s"] == 1_234.5, (
         "elapsed_s is cumulative already: adding prior_elapsed would double-count")
     assert state["tokens_consumed"] == 1_000
+
+
+def _save_step(notebook, tmp_path):
+    """Cell 8's real ``run_metadata`` + ``save_step`` with the writer stubbed."""
+    cell = _cell(notebook, "# 8. Model -> GPU")
+    captured: Dict[str, Any] = {}
+
+    def _save(path, *args, **kwargs):
+        captured["path"] = path
+        captured.update(kwargs)
+
+    class _Tiering:
+        def save_with_drive_fallback(self, path, save):
+            return save()
+
+    namespace = {
+        "OUT_DIR": tmp_path, "TOKENIZER_PATH": tmp_path / "tok.json",
+        "TOKENIZER_SHA256": "abc123", "optimizer": None,
+        "capture_rng_state": lambda: {}, "save_checkpoint": _save,
+        "model": types.SimpleNamespace(),
+        "CHECKPOINT_TIERING": _Tiering(), "TRAINING_CONFIG": {"schema": "cfg"},
+        "spec": types.SimpleNamespace(run_metadata=lambda **kwargs: dict(kwargs["extra"])),
+        "MICRO_BATCH": 2, "GRAD_ACCUM": 16, "PRECISION": "bf16",
+        "GPU": types.SimpleNamespace(label="NVIDIA L4"),
+        "POSITION_METADATA_KEY": stages.POSITION_METADATA_KEY,
+        "OPTIMIZER_NOTE": "AdamW8bit (bitsandbytes)",
+        "PLAN": types.SimpleNamespace(as_dict=lambda: {}),
+        "STAGE_A_TOKENS_TRAINED": 0, "MASTER_WEIGHT_DTYPE": "fp32",
+        "REPO_PIN_SHA": "0" * 40, "MODEL_DISPLAY_NAME": "Argo 1B",
+        "TOKEN_BUDGET_EXTENSION": None,
+    }
+    _exec_nodes(cell, namespace, functions=("run_metadata", "save_step"),
+                name="save_step")
+    return namespace, captured
+
+
+def test_cell_8_checkpoint_carries_the_cumulative_elapsed(notebook, tmp_path):
+    """The resume path prefers ``run_metadata["elapsed_s"]``; something must write it.
+
+    Without this, falling back to an older checkpoint (after a corrupt newest
+    one) inherited the newer session's elapsed time from ``run_state.json`` and
+    over-counted the run's wall clock.
+    """
+    namespace, captured = _save_step(notebook, tmp_path)
+    info = _info(elapsed_s=1_234.5, supervised_tokens=999, consecutive_skips=0,
+                 last_skip_reason="", last_grad_norm=0.7)
+    namespace["save_step"](info, types.SimpleNamespace(as_dict=lambda: {}))
+
+    assert captured["run_metadata"]["elapsed_s"] == 1_234.5
+    assert captured["training_config"] == {"schema": "cfg"}
+    assert captured["path"] == str(tmp_path / "step-10.pt")
