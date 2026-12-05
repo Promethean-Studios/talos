@@ -1,0 +1,680 @@
+TALOS DDM — DATA, MEMORY & DEPLOYMENT EFFICIENCY
+Research and engineering handoff for co.new
+Prepared: 2026-12-04
+Project: Promethean Studios / Talos
+Primary target: Argo-1B decoder-only language model
+
+============================================================
+0. MISSION
+============================================================
+
+Investigate and implement measured reductions in memory, storage, and data
+requirements across Talos training and inference while preserving generation
+quality.
+
+This is an engineering research brief, not authorization to make broad,
+unreviewed architecture changes. co.new must first inspect the current Talos
+repository, identify the actual model/training/serving implementations, map
+these recommendations to existing code, and propose a minimal implementation
+plan. Do not assume the historical GPU is the current GPU. The project has
+used T4/L4-class environments; detect and record the actual hardware.
+
+Primary objective:
+- Reduce peak VRAM and/or increase useful tokens/sec during full pretraining.
+- Reduce serving weight/KV memory and/or improve sustainable throughput.
+- Investigate whether better data selection can reduce student training tokens
+  without material generation-quality loss.
+
+Non-negotiable:
+- Talos Argo is a from-scratch pretraining project. LoRA/QLoRA are not
+  substitutes for full pretraining.
+- Do not silently change the model architecture, tokenizer, objective, data
+  mixture, or precision.
+- Do not claim quality preservation from perplexity alone.
+- Do not claim total compute savings when teacher scoring, synthetic generation,
+  proxy training, CPU transfers, or extra recomputation are excluded.
+- Preserve a known-good baseline and reproducible rollback path.
+
+============================================================
+1. EXECUTIVE FINDINGS
+============================================================
+
+Highest-priority, low-risk candidates:
+1. Verify PyTorch scaled-dot-product attention (SDPA) dispatches to an efficient
+   exact causal-attention backend for the actual GPU, dtype, mask, and shapes.
+   FlashAttention avoids materializing the full attention score matrix in HBM;
+   it changes IO/memory behavior, not dense attention's quadratic arithmetic.
+2. Profile training memory by category before optimizing. Distinguish model
+   parameters, gradients, optimizer states, saved activations, temporary
+   buffers, allocator fragmentation, and non-framework process memory.
+3. Use hardware-appropriate mixed precision. Prefer BF16 only if the actual
+   GPU/kernel stack supports it efficiently. Otherwise use FP16 with correct
+   dynamic loss scaling and overflow handling. Autocast does not automatically
+   halve all persistent parameter/gradient/optimizer storage.
+4. Test activation checkpointing only where activations are a measured
+   bottleneck. It saves memory by recomputing forward activations in backward;
+   it costs additional compute.
+5. If Adam moments dominate persistent memory, benchmark 8-bit Adam before
+   replacing AdamW with a different optimizer. Verify optimizer-state dtypes,
+   stability, throughput, and checkpoint/resume.
+6. Make exact/near deduplication, train/eval decontamination, corpus manifests,
+   and per-domain validation standard data hygiene.
+7. For inference, measure weight memory and KV-cache memory separately.
+   Evaluate paged serving, weight-only quantization, and KV quantization as
+   separate interventions.
+8. Test data selection against a strong deduplicated/domain-balanced baseline.
+   PreSelect is especially worth reading because its paper includes 1B/3B
+   experiments; its reported 10x token comparison is not a guarantee for Argo.
+
+Do not start with:
+- ZeRO sharding on a single GPU/rank: sharding gives no replication benefit
+  with only one rank.
+- Ring Attention or custom distributed kernels for a single-GPU 1B model.
+- CPU optimizer offload unless the model otherwise cannot fit and transfer
+  overhead is acceptable.
+- 2-bit KV cache or ternary training as the first optimization.
+- Synthetic-only general pretraining.
+- LoRA/QLoRA as a replacement for scratch pretraining.
+- Architecture changes in the middle of a controlled training run.
+
+============================================================
+2. TRAINING MEMORY OPTIMIZATION
+============================================================
+
+A. Mixed precision
+Reference:
+https://docs.pytorch.org/docs/stable/amp.html
+
+Use autocast for eligible operations, and record actual tensor dtypes. BF16
+usually has a wider exponent range than FP16 and avoids FP16 loss scaling, but
+hardware support and kernel speed matter. If using FP16, use dynamic loss
+scaling, unscale before gradient clipping, and record skipped updates/nonfinite
+gradients.
+
+Important memory accounting:
+A 1B parameter model with FP32 parameters, FP32 gradients, and two FP32 Adam
+moment tensors uses approximately 16 GB decimal for those tensors alone,
+before activations, temporary buffers, allocator overhead, or other state.
+Actual implementations may store parameters, gradients, and optimizer state
+in different dtypes. Measure; do not rely on theoretical estimates.
+
+B. Activation checkpointing / recomputation
+Papers:
+- Chen et al. (2016), Training Deep Nets with Sublinear Memory Cost:
+  https://arxiv.org/abs/1604.06174
+- Korthikanti et al. (2022), Reducing Activation Recomputation in Large
+  Transformer Models:
+  https://arxiv.org/abs/2205.05198
+Implementation:
+https://docs.pytorch.org/docs/stable/checkpoint.html
+
+Checkpoint selected forward regions and recompute them during backward.
+This reduces saved activations, not model weights or Adam states. Selective
+checkpointing may provide a better speed/memory trade-off than checkpointing
+every layer. Begin with PyTorch checkpointing using use_reentrant=False.
+Preserve RNG behavior in comparisons, especially with dropout.
+
+Experiment:
+- no checkpointing
+- selective/block-level checkpointing
+- whole-block checkpointing only if needed
+Measure peak allocated/reserved VRAM and tokens/sec at identical sequence
+length and non-padding tokens/update. Keep only if it enables useful headroom
+or batch size at an acceptable speed cost.
+
+C. FlashAttention / memory-efficient exact attention
+Papers:
+- Dao et al. (2022), FlashAttention:
+  https://arxiv.org/abs/2205.14135
+- Dao (2023), FlashAttention-2:
+  https://arxiv.org/abs/2307.08691
+- FlashAttention-3 (2024):
+  https://arxiv.org/abs/2407.08608
+Official implementation:
+https://github.com/Dao-AILab/flash-attention
+PyTorch SDPA:
+https://docs.pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html
+
+FlashAttention tiles exact attention and avoids materializing the full
+sequence-by-sequence attention matrix in high-bandwidth memory. It reduces
+intermediate memory traffic/storage; it does NOT remove dense attention's
+quadratic compute scaling in sequence length.
+
+FlashAttention-2 improves parallelism/work partitioning. FlashAttention-3
+uses Hopper-specific features and should not be assumed available on T4/L4.
+Verify actual dispatch. SDPA may choose different backends depending on GPU,
+dtype, head dimension, mask, causal mode, and backward support.
+
+Required:
+- log selected attention backend or otherwise verify dispatch
+- compare outputs/loss/gradients against a math/reference implementation on
+  a small test shape within dtype-appropriate tolerances
+- benchmark on the actual target GPU
+- preserve a supported fallback
+
+D. 8-bit optimizer states
+Paper:
+- Dettmers et al. (2021), 8-bit Optimizers via Block-wise Quantization:
+  https://arxiv.org/abs/2110.02861
+Implementation:
+https://github.com/bitsandbytes-foundation/bitsandbytes
+
+8-bit Adam quantizes optimizer moment buffers blockwise. It does not
+automatically quantize model weights or gradients. Two eligible moment tensors
+can shrink from roughly 8 bytes/parameter total (two FP32 moments) toward
+roughly 2 bytes/parameter, plus metadata and exceptions. Paper experiments
+include language modeling up to 1.5B parameters, but Argo must be tested.
+
+Recommendation:
+First determine whether optimizer states are a meaningful part of Argo's
+measured peak. Compare standard AdamW and supported 8-bit Adam at matched
+settings. Verify state dtypes, loss curve, gradient/update norms, step time,
+and checkpoint/resume. Do not assume every parameter tensor is quantized.
+
+E. Adafactor
+Paper:
+- Shazeer and Stern (2018), Adafactor: Adaptive Learning Rates with Sublinear
+  Memory Cost:
+  https://arxiv.org/abs/1804.04235
+
+Adafactor factors second-moment statistics for matrix-shaped parameters into
+row/column statistics, reducing state from O(m*n) to O(m+n). The original
+low-memory configuration omits the first moment; adding it costs more memory.
+Its learning-rate schedule and update behavior differ from AdamW.
+
+Recommendation:
+A benchmark-first alternative only if optimizer state remains a bottleneck
+after 8-bit Adam. Tune it as a distinct optimizer; do not treat it as a
+drop-in replacement or claim equivalent Argo quality based on translation
+experiments.
+
+F. ZeRO and CPU offload
+Papers:
+- Rajbhandari et al. (2020), ZeRO:
+  https://arxiv.org/abs/1910.02054
+- Ren et al. (2021), ZeRO-Offload:
+  https://arxiv.org/abs/2101.06840
+
+ZeRO stage 1 shards optimizer state across data-parallel ranks; stage 2 also
+shards gradients; stage 3 also shards parameters. On one rank, sharding alone
+does not remove replicated state. CPU offload moves state/optimizer work to
+host memory and incurs host/device transfer overhead.
+
+Recommendation:
+Not a first-line single-GPU optimization. Test offload only if the target
+configuration otherwise cannot fit, and measure host RAM, transfer bandwidth,
+stall time, and end-to-end step throughput.
+
+G. Gradient accumulation
+Gradient accumulation allows smaller microbatches while preserving a larger
+effective batch/update. It reduces activation pressure, but does not remove
+the accumulated gradient buffer. Normalize loss by total valid/non-padding
+tokens across the entire accumulation window. Clip and step once per optimizer
+update. Compare at matched non-padding tokens/update.
+
+============================================================
+3. INFERENCE MEMORY OPTIMIZATION
+============================================================
+
+A. MQA / GQA
+Papers:
+- Shazeer (2019), Fast Transformer Decoding: One Write-Head is All You Need:
+  https://arxiv.org/abs/1911.02150
+- Ainslie et al. (2023), GQA: Training Generalized Multi-Query Transformer
+  Models from Multi-Head Checkpoints:
+  https://arxiv.org/abs/2305.13245
+
+MQA shares one K/V head across all query heads. GQA shares K/V heads across
+groups of query heads. This reduces KV-cache size and decode bandwidth.
+GQA's paper reports near-MHA quality and MQA-like speed in its uptraining
+experiments; it is not an Argo-specific guarantee.
+
+Approximate KV bytes per live token:
+2 * number_of_layers * number_of_KV_heads * head_dimension * bytes_per_KV_value
+(excludes metadata, padding, allocator overhead, and implementation details).
+
+Recommendation:
+If Argo architecture is not frozen, benchmark a moderate GQA layout against
+MHA from comparable initialization and training budgets. Do not silently
+convert an existing MHA checkpoint or default to MQA. Ensure the runtime
+actually stores fewer KV heads instead of expanding them.
+
+B. PagedAttention / vLLM
+Paper:
+- Kwon et al. (2023), Efficient Memory Management for LLM Serving with
+  PagedAttention:
+  https://arxiv.org/abs/2309.06180
+Implementation/docs:
+https://docs.vllm.ai/
+
+PagedAttention allocates KV cache in blocks and reduces fragmentation and
+wasted reserved capacity. It does not reduce the bytes of each KV value.
+The paper reported 2–4x serving throughput at comparable latency on its tested
+workloads/systems; this is not an Argo performance forecast.
+
+Recommendation:
+Compare the same frozen Argo checkpoint in the current serving path and vLLM.
+Use batch-one and realistic concurrent request traces. Measure p50/p95 latency,
+throughput, cache occupancy, and maximum concurrency at a fixed latency
+target. Do not infer a benefit from paper throughput figures alone.
+
+C. KV cache quantization
+Papers:
+- Liu et al. (2024), KIVI: A Tuning-Free Asymmetric 2bit Quantization for KV
+  Cache:
+  https://arxiv.org/abs/2402.02750
+- Hooper et al. (2024), KVQuant:
+  https://arxiv.org/abs/2401.18079
+vLLM quantized KV docs:
+https://docs.vllm.ai/en/latest/features/quantization/quantized_kvcache/
+
+KIVI uses asymmetric 2-bit quantization, per-channel for keys and per-token
+for values, with residual higher-precision handling. KVQuant includes
+pre-RoPE key quantization, non-uniform precision, and outlier handling.
+These are specialized methods, not interchangeable with any runtime's generic
+8-bit KV option.
+
+Recommendation:
+Only prioritize if profiling proves KV cache limits context or concurrency.
+Start with a supported 8-bit KV cache path; consider 2–3-bit only if it enables
+a meaningful workload and passes long-context retrieval and generation tests.
+Measure dequantization overhead and actual cache memory.
+
+D. Weight-only quantization: GPTQ and AWQ
+Papers:
+- Frantar et al. (2022/2023), GPTQ:
+  https://arxiv.org/abs/2210.17323
+- Lin et al. (2023/2024), AWQ:
+  https://arxiv.org/abs/2306.00978
+Implementations:
+https://github.com/IST-DASLab/gptq
+https://github.com/mit-han-lab/llm-awq
+
+GPTQ uses approximate second-order information to compensate for weight
+quantization error. AWQ uses calibration activations to identify/rescale
+salient channels. Both are post-training weight-only quantization approaches.
+AWQ's name does not mean it stores or computes all activations in INT4.
+
+Recommendation:
+Keep the 16-bit checkpoint as reference. Compare supported 8-bit and 4-bit
+weight-only formats, using held-out representative calibration text. Report
+packed file size, resident memory, kernel support, prefill/decode speed, and
+quality. Do not assume lower bits always mean faster generation.
+
+E. SmoothQuant
+Paper:
+- Xiao et al. (2022/2023), SmoothQuant:
+  https://arxiv.org/abs/2211.10438
+
+SmoothQuant rescales channels to move activation outlier difficulty into
+weights, enabling W8A8 inference. Test only if the target serving stack has
+efficient INT8 matrix multiplication and the measured workload benefits.
+It is an alternative quantization route for linear layers, not an additional
+compression stage after GPTQ/AWQ.
+
+Combination note:
+GQA, paging, KV quantization, and weight quantization target different
+resources and can theoretically combine, but runtime/kernel compatibility
+must be verified. Test each individually, then test the combined winners.
+Quantization errors can compound.
+
+============================================================
+4. DATA EFFICIENCY — REDUCE WASTED TOKENS, NOT QUALITY
+============================================================
+
+Critical distinction:
+- Unique tokens = distinct corpus exposure.
+- Processed/consumed tokens = tokens actually seen by the optimizer.
+- Training compute is tied to processed tokens and model/sequence compute,
+  not simply corpus file size.
+- Fewer unique tokens can mean more epochs/repetition, not fewer total tokens.
+- A data-selection method only saves total cost if it reaches the same target
+  quality with less student compute after accounting for scoring/teacher cost.
+
+A. Deduplication and contamination control
+Paper:
+- Lee et al. (2022), Deduplicating Training Data Makes Language Models Better:
+  https://aclanthology.org/2022.acl-long.577/
+Code:
+https://github.com/google-research/deduplicate-text-datasets
+
+Study found less memorized-text emission and comparable or better accuracy
+with fewer steps in its experiments. Exact and near-duplicate detection can
+reduce memorization and train/eval leakage. It can also remove legitimate
+repeated structures or disproportionately shrink rare domains.
+
+Recommendation:
+Make exact dedup, near-dedup audit, split decontamination, source manifests,
+and per-domain before/after counts standard. Protect dialogue, creative text,
+and rare domains Talos needs. Do not equate a smaller corpus with lower
+training cost unless processed tokens to target quality also fall.
+
+B. DataComp-LM / FineWeb
+Papers:
+- DataComp-LM (2024):
+  https://arxiv.org/abs/2406.11794
+  Code: https://github.com/mlfoundations/dclm
+- FineWeb (2024):
+  https://arxiv.org/abs/2406.17557
+
+DataComp-LM provides a controlled data-curation testbed and finds model-based
+filtering important in its experiments. FineWeb-Edu is an education-filtered
+subset with reported gains on knowledge/reasoning benchmarks over the broader
+source. This does not prove that academic-heavy filtering improves broad
+chat, dialogue, or creative generation.
+
+Recommendation:
+Test as a domain component against a strong domain-balanced baseline, not as
+a wholesale replacement for conversational/general data. Keep per-domain
+validation and coverage floors.
+
+C. DoReMi: data-mixture optimization
+Paper:
+- Xie et al. (2023), DoReMi:
+  https://arxiv.org/abs/2305.10429
+
+DoReMi uses group-robust optimization with a proxy model to learn domain
+sampling weights. In its reported Pile experiment, a 280M proxy selected a
+mixture for an 8B model that matched default-mixture downstream accuracy in
+2.6x fewer steps. This is a specific experimental result, not an Argo forecast;
+proxy training has a cost.
+
+Recommendation:
+Start with transparent hand-set domain weights and per-domain validation.
+Only implement proxy optimization if domain mixture is demonstrably limiting.
+
+D. PreSelect / predictive data selection
+Paper:
+- Shum et al. (ICML 2025), Predictive Data Selection: The Data That Predicts
+  Is the Data That Teaches:
+  https://proceedings.mlr.press/v267/shum25a.html
+
+PreSelect uses a lightweight fastText scorer to rank/select examples based on
+signals related to losses predictive of downstream ability. The paper reports
+1B/3B experiments where 30B selected tokens outperform a 300B-token vanilla
+baseline on its evaluated comparison. This is a promising scale-relevant
+result, but not a universal 10x token reduction. Pool, scorer, comparator,
+tasks, and training recipe matter.
+
+Recommendation:
+High-priority research experiment after dedup:
+1. Create a candidate pool with clean provenance.
+2. Score/rank using a reproducible implementation.
+3. Compare selected data against random samples from the same pool at equal
+   student-token budgets.
+4. Then compare the best selection against a lower-token baseline.
+5. Evaluate broad generation and domain-specific capability.
+Count scorer training/inference cost.
+
+E. Repeated data and curriculum
+Papers:
+- Muennighoff et al. (2023/2025), Scaling Data-Constrained Language Models:
+  https://arxiv.org/abs/2305.16264
+- Beyond Repetition: Text Simplification and Curriculum Learning for
+  Data-Constrained Pretraining (BabyLM 2025):
+  https://aclanthology.org/2025.babylm-main.19/
+
+Repeated data can be competitive with fresh data for a limited number of
+epochs under specific fixed-compute regimes; returns diminish with more
+repetition. Repetition reduces unique data requirements, not processed tokens.
+Curriculum/simplification results vary by model size and task; easy-first is
+not a universal best ordering.
+
+Recommendation:
+If data constrained, compare unique data and repeated data at the same total
+processed-token budget. To isolate curriculum order, use the same data
+multiset in both arms and change only ordering. Track exposure count.
+
+F. Synthetic data and textbooks
+Papers:
+- TinyStories (2023):
+  https://arxiv.org/abs/2305.07759
+- Textbooks Are All You Need / phi-1 (2023):
+  https://arxiv.org/abs/2306.11644
+- Demystifying Synthetic Data in LLM Pre-training (EMNLP 2025):
+  https://aclanthology.org/2025.emnlp-main.544/
+
+TinyStories shows coherent outputs in a narrow story domain with very small
+models. phi-1 demonstrates a combined curated/synthetic recipe for code; it
+does not prove general language pretraining can be replaced with synthetic
+text. The 2025 systematic study reports that rephrased-only data was not
+faster than natural web text and textbook-only data could worsen downstream
+loss, especially at small budgets.
+
+Recommendation:
+Try only a bounded, provenance-tagged replacement fraction in a targeted
+domain, with natural-data controls. Count teacher generation, filtering, and
+failed generations. Monitor diversity and out-of-domain quality. No
+synthetic-only general pretraining.
+
+G. Distillation: distinguish pretraining from post-training
+Papers:
+- MiniLLM (2023/ICLR 2024), on-policy reverse-KL generative distillation:
+  https://arxiv.org/abs/2306.08543
+- MiniPLM (ICLR 2025), pretraining data-distribution refinement:
+  https://proceedings.iclr.cc/paper_files/paper/2025/hash/ea05e4fc0299c27648c9985266abad47-Abstract-Conference.html
+- Chinchilla (2022), Training Compute-Optimal Large Language Models:
+  https://arxiv.org/abs/2203.15556
+
+MiniLLM is a generation-distillation/post-training technique; it is not proof
+that a randomly initialized Argo needs fewer general-pretraining tokens.
+MiniPLM addresses pretraining data-distribution refinement via offline teacher
+scoring. Teacher compute and artifacts still cost resources. Chinchilla shows
+model size and token count must be considered together under compute budgets;
+it does not establish one universal token-per-parameter target for Argo.
+
+Recommendation:
+Keep teacher-free next-token pretraining as baseline. Test offline teacher
+scoring only after cheaper selection methods. Test generation distillation as
+a separate post-training experiment. Report student cost and full pipeline
+cost separately. Explicitly distinguish:
+- random initialization + next-token prediction
+- random initialization + teacher-selected data/targets
+- continued pretraining of an existing checkpoint
+- instruction tuning/distillation of a pretrained checkpoint
+
+============================================================
+5. PRIORITY MATRIX FOR ARGO-1B
+============================================================
+
+SAFE / LOW-RISK (after tests)
+- Hardware-validated AMP (BF16 if supported; otherwise FP16 with scaling).
+- Exact efficient causal attention backend with correctness fallback.
+- Correct gradient accumulation and valid-token loss normalization.
+- Exact deduplication, decontamination, corpus manifests, domain metrics.
+- Full-precision/unquantized serving reference.
+- Selective activation checkpointing if activation pressure is measured.
+
+BENCHMARK FIRST
+- 8-bit Adam optimizer states.
+- Adafactor if optimizer state remains limiting.
+- Moderate GQA architecture ablation before architecture freeze.
+- vLLM/PagedAttention for concurrent serving.
+- 8-bit KV cache if cache is limiting.
+- GPTQ/AWQ 4-bit weight-only serving if weights/bandwidth are limiting.
+- PreSelect-style data selection.
+- Domain mixture reweighting, repetition/curriculum, bounded synthetic blend.
+- LoRA/QLoRA only for later adaptation/fine-tuning tasks, not scratch pretraining.
+
+AVOID FOR NOW
+- ZeRO sharding with one GPU/rank as a supposed memory fix.
+- Ring Attention for the current single-GPU 1B target.
+- CPU offload by default.
+- Custom 2-bit KV kernels before a supported baseline.
+- Ternary/ultra-low-bit pretraining as the first optimization.
+- Synthetic-only general pretraining.
+- Replacing full pretraining with LoRA/QLoRA.
+- Unmeasured architecture/precision changes during a production run.
+
+============================================================
+6. REQUIRED EXPERIMENT PROTOCOL
+============================================================
+
+P0 — Freeze and profile baseline
+- Inspect current repository, model config, tokenizer, data pipeline, training
+  loop, optimizer, attention implementation, checkpointing, evaluation, and
+  inference code.
+- Identify actual GPU, VRAM, driver, CUDA, PyTorch, kernel versions.
+- Pin code commit, dependencies, seeds, data manifests/order, tokenizer,
+  context length, precision, optimizer and LR schedule.
+- Warm up through first optimizer update (Adam state may allocate lazily).
+- Measure peak allocated and reserved VRAM, device/process memory, host RAM,
+  step time, non-padding tokens/sec, and checkpoint sizes.
+- Separate forward, backward, optimizer, validation, and data-loader time.
+- Verify checkpoint/resume restores model, optimizer, scheduler, RNG, and data
+  position.
+
+P1 — Training interventions, one variable at a time
+- SDPA/FlashAttention dispatch and numerical parity.
+- Microbatch/gradient accumulation at constant non-padding tokens/update.
+- Selective activation checkpointing.
+- AdamW versus 8-bit Adam.
+- Only then Adafactor or CPU offload if the measured bottleneck warrants it.
+- Run winning combination against P0.
+
+P2 — Data efficiency
+- Baseline: deduplicated, decontaminated, domain-balanced dataset.
+- Candidate: filtering/PreSelect selection from same source pool.
+- Compare at equal student-token budget first.
+- Compare shorter budget only after candidate quality is established.
+- For curriculum, hold the multiset fixed and change ordering only.
+- For synthetic data, track provenance and generation/scoring cost.
+- Track unique tokens, processed tokens, exposures, source shares, and
+  quality-vs-cost curves.
+
+P3 — Serving
+- Same frozen checkpoint, tokenizer, decoding config, stop rules.
+- 16-bit baseline at batch one and realistic concurrency.
+- Compare engine/runtime first at 16-bit.
+- Test weight-only quantization if weights dominate.
+- Test KV quantization if cache dominates.
+- Test combined winners last.
+- Measure prefill and decode separately; short/long prompts; time-to-first-
+  token, inter-token latency, p50/p95 latency, throughput, peak VRAM, live
+  versus reserved KV, concurrency, cold load, output quality.
+
+QUALITY EVALUATION
+- Validation cross-entropy/perplexity overall and by domain/sequence length.
+- Representative base-model generation prompts; do not evaluate a base model
+  as if it were an instruction-tuned chatbot.
+- Coherence, factuality, repetition, instruction following where applicable,
+  creative consistency, long-context retrieval, and task-specific exact-match
+  or execution metrics.
+- Blinded paired output review on representative prompts.
+- Fixed prompts, decoding settings, output-length policy, and held-out data.
+- At least three matched seeds for promotion where feasible; small runs are
+  screening, not final evidence.
+
+PROPOSED INITIAL ACCEPTANCE GATES
+These are project gates to test, not numbers claimed by the papers.
+
+Training:
+- Zero OOMs at the agreed maximum sequence length after warm-up/optimizer
+  initialization, with >=10% device-memory headroom.
+- No reproducible nonfinite updates or resume failures.
+- Prefer >=10% peak-memory reduction or a meaningful fit/throughput gain.
+- Target <=5% steady-state tokens/sec regression unless the memory reduction
+  enables an otherwise impossible workload.
+- Numerical/compression changes: <=1% relative validation perplexity increase
+  overall and <=2% on critical domain slices, subject to paired uncertainty.
+- <=2 percentage-point regression on prespecified scored generation metrics;
+  investigate severe qualitative failures regardless of averages.
+
+Data:
+- Call a recipe token-efficient only if it passes the same quality gates with
+  at least 20% fewer student tokens.
+- Call it cheaper only if end-to-end cost falls after proxy/teacher/scoring/
+  preprocessing costs are included.
+
+Serving:
+- Require >=15% lower peak device memory or >=10% higher sustainable request
+  throughput at the same request trace/latency target.
+- No more than 5% regression in p95 time-to-first-token or p95 inter-token
+  latency, and no generation-quality gate failure.
+
+Do not declare a win when confidence intervals permit a meaningful
+regression. Extend the experiment or mark it inconclusive.
+
+============================================================
+7. CO.NEW EXECUTION INSTRUCTIONS
+============================================================
+
+1. Inspect the latest Talos repository and identify the exact current code
+   paths for model config, attention, optimizer, precision, gradient
+   accumulation, checkpointing, data loading, evaluation, and serving.
+2. Report which recommendations are already implemented, partially
+   implemented, unsupported, or irrelevant to the current code.
+3. Identify actual hardware constraints from the training environment/config;
+   do not assume T4 or L4 without evidence.
+4. Produce a concise DDM implementation plan ranked by expected benefit,
+   implementation risk, and validation cost.
+5. Implement only low-risk, independently testable changes first. Prefer
+   feature flags/config options and preserve existing defaults until tests
+   demonstrate safety.
+6. Add or update unit/integration tests for numerical parity, causal masking,
+   loss normalization across accumulation, checkpoint/resume, dtype behavior,
+   and backend fallback.
+7. Add telemetry for peak allocated/reserved VRAM, actual device memory,
+   tokens/sec, step time, optimizer state, attention backend, precision,
+   checkpoint size, and data exposure metrics.
+8. Run tests and short controlled benchmarks. Do not launch a long expensive
+   pretraining run without explicit approval.
+9. Do not change Argo architecture, tokenizer, dataset composition, or
+   optimizer defaults without presenting measured evidence and requesting
+   approval.
+10. Deliver a report listing files changed, tests run, exact benchmark
+    hardware/software, before/after measurements, regressions, limitations,
+    and recommended next experiment.
+
+Success is not "more optimization flags." Success is a reproducible,
+measurable improvement with no unacceptable quality loss.
+
+============================================================
+8. PAPER / IMPLEMENTATION INDEX
+============================================================
+
+Training:
+- Sublinear activation memory: https://arxiv.org/abs/1604.06174
+- Transformer activation recomputation: https://arxiv.org/abs/2205.05198
+- FlashAttention: https://arxiv.org/abs/2205.14135
+- FlashAttention-2: https://arxiv.org/abs/2307.08691
+- FlashAttention-3: https://arxiv.org/abs/2407.08608
+- 8-bit optimizers: https://arxiv.org/abs/2110.02861
+- Adafactor: https://arxiv.org/abs/1804.04235
+- ZeRO: https://arxiv.org/abs/1910.02054
+- ZeRO-Offload: https://arxiv.org/abs/2101.06840
+
+Inference:
+- Multi-Query Attention: https://arxiv.org/abs/1911.02150
+- Grouped-Query Attention: https://arxiv.org/abs/2305.13245
+- PagedAttention: https://arxiv.org/abs/2309.06180
+- KIVI: https://arxiv.org/abs/2402.02750
+- KVQuant: https://arxiv.org/abs/2401.18079
+- GPTQ: https://arxiv.org/abs/2210.17323
+- AWQ: https://arxiv.org/abs/2306.00978
+- SmoothQuant: https://arxiv.org/abs/2211.10438
+
+Data efficiency / distillation:
+- Deduplicating Training Data: https://aclanthology.org/2022.acl-long.577/
+- DataComp-LM: https://arxiv.org/abs/2406.11794
+- FineWeb: https://arxiv.org/abs/2406.17557
+- DoReMi: https://arxiv.org/abs/2305.10429
+- PreSelect: https://proceedings.mlr.press/v267/shum25a.html
+- Scaling Data-Constrained LMs: https://arxiv.org/abs/2305.16264
+- BabyLM curriculum/simplification: https://aclanthology.org/2025.babylm-main.19/
+- TinyStories: https://arxiv.org/abs/2305.07759
+- Textbooks Are All You Need: https://arxiv.org/abs/2306.11644
+- Synthetic data systematic study: https://aclanthology.org/2025.emnlp-main.544/
+- MiniLLM: https://arxiv.org/abs/2306.08543
+- MiniPLM: https://proceedings.iclr.cc/paper_files/paper/2025/hash/ea05e4fc0299c27648c9985266abad47-Abstract-Conference.html
+- Chinchilla: https://arxiv.org/abs/2203.15556
+
+Core software references:
+- PyTorch AMP: https://docs.pytorch.org/docs/stable/amp.html
+- PyTorch checkpointing: https://docs.pytorch.org/docs/stable/checkpoint.html
+- PyTorch SDPA: https://docs.pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html
+- FlashAttention code: https://github.com/Dao-AILab/flash-attention
+- bitsandbytes: https://github.com/bitsandbytes-foundation/bitsandbytes
+- vLLM: https://docs.vllm.ai/
+
+END OF DDM HANDOFF
