@@ -94,6 +94,7 @@ import platform
 import random
 import shutil
 import signal
+import statistics
 import subprocess
 import sys
 import threading
@@ -138,8 +139,43 @@ DEFAULT_MEASURE_STEPS = 5
 
 #: Sequence length for the measured ladder / matrix (the 1B track's context).
 DEFAULT_SEQ = 2048
-DEFAULT_MICROBATCH_START = 8
 LADDER_FLOOR = 1
+
+# ---------------------------------------------------------------------------
+# The frozen L4 plan — the parity contract this harness is measured against
+# ---------------------------------------------------------------------------
+#: ``notebooks/talos_hardware.plan_for_gpu`` on an L4 (24 GB nominal, ~22.5 GiB
+#: reported) resolves ``batch_shape_for_vram(vram >= 20)`` -> **micro 4 x accum
+#: 16** at 2,048-token sequences, bf16 autocast over fp32 master weights,
+#: gradient checkpointing ON, and 8-bit AdamW **required** (a bitsandbytes
+#: failure stops the run; there is no plain-AdamW fallback on that tier).
+#: Every default below is that plan's value — where a default differed, the
+#: harness default was fixed; the frozen notebook was never edited.
+PLAN_PRESET = "talos_1b"
+PLAN_MICRO_BATCH = 4
+PLAN_GRAD_ACCUM = 16
+PLAN_SEQ = DEFAULT_SEQ
+PLAN_AMP = "bf16"
+PLAN_ATTENTION_BACKEND = "sdpa"
+PLAN_GRAD_CHECKPOINT = True
+PLAN_USE_8BIT_ADAM = True
+
+#: ``(microbatch, grad_accum)`` cells of the plan-parity activation matrix: the
+#: plan cell itself plus the same 64 rows/step as 2 x 32 — the shape the
+#: notebook's own OOM guidance prescribes (``MICRO_BATCH = 2``,
+#: ``GRAD_ACCUM = 32``), so tokens/step and the schedule are unchanged.
+PLAN_MATRIX_CELLS: Tuple[Tuple[int, int], ...] = ((4, 16), (2, 32))
+
+#: Matched-seed loss guard: ckpt on vs ckpt off must agree within this |delta|.
+LOSS_PARITY_TOL = 1e-4
+
+#: Default repeats per matrix cell (paired medians + bootstrap CI).
+DEFAULT_REPEATS = 3
+
+#: OOM-ladder start. The ladder exists to find the largest microbatch that fits,
+#: so it starts one rung ABOVE the plan (8 -> 4 -> 2 -> 1). The plan microbatch
+#: stays 4 and is what the matrix cells use; ``--ladder-start`` overrides this.
+DEFAULT_MICROBATCH_START = 8
 
 #: Training-run projections the owner asked for.
 TOKEN_BUDGETS: Tuple[int, ...] = (
@@ -592,6 +628,148 @@ def synthetic_batch(
 
 
 # ---------------------------------------------------------------------------
+# Telemetry: bootstrap CI, paired medians, optimizer identity, backend log
+# ---------------------------------------------------------------------------
+def bootstrap_ci(
+    samples: Sequence[Optional[float]],
+    *,
+    resamples: int = 1000,
+    seed: int = 0,
+    confidence: float = 0.95,
+) -> Dict[str, Any]:
+    """Percentile bootstrap of the median (the ``tools/benchmark.py`` convention).
+
+    Deterministic: the resampling RNG is seeded, so the same samples always give
+    the same interval. With one sample there is no interval to report (``None``
+    rather than a fabricated zero-width one).
+    """
+    values = [float(s) for s in samples if s is not None]
+    if not values:
+        return {"n": 0, "median": None, "ci95": None, "resamples": 0}
+    median = statistics.median(values)
+    if len(values) == 1:
+        return {
+            "n": 1,
+            "median": round(median, 2),
+            "ci95": None,
+            "resamples": 0,
+            "note": "single sample: no interval",
+        }
+    rnd = random.Random(int(seed))
+    n = len(values)
+    boots: List[float] = []
+    for _ in range(int(resamples)):
+        boots.append(statistics.median([values[rnd.randrange(n)] for _ in range(n)]))
+    boots.sort()
+    lo_idx = max(0, int((1.0 - confidence) / 2.0 * len(boots)))
+    hi_idx = min(len(boots) - 1, int((1.0 + confidence) / 2.0 * len(boots)))
+    return {
+        "n": n,
+        "median": round(median, 2),
+        "ci95": [round(boots[lo_idx], 2), round(boots[hi_idx], 2)],
+        "resamples": int(resamples),
+        "confidence": float(confidence),
+        "samples": [round(v, 2) for v in values],
+    }
+
+
+def paired_median_delta(
+    arm_a: Sequence[float], arm_b: Sequence[float], *, seed: int = 0, resamples: int = 1000
+) -> Dict[str, Any]:
+    """Paired ``b - a`` difference across repeats: median + bootstrap CI.
+
+    Only the first ``min(len(a), len(b))`` repeats are paired, so a cell that
+    OOMed on its third repeat never silently changes the pairing.
+    """
+    n = min(len(arm_a), len(arm_b))
+    diffs = [float(arm_b[i]) - float(arm_a[i]) for i in range(n)]
+    ci = bootstrap_ci(diffs, resamples=resamples, seed=seed)
+    return {
+        "pairs": n,
+        "median_delta": ci["median"],
+        "ci95": ci["ci95"],
+        "samples": ci.get("samples"),
+    }
+
+
+def build_bench_optimizer(
+    model: torch.nn.Module,
+    lr: float,
+    device: torch.device,
+    *,
+    use_8bit_adam: bool = False,
+    fused: bool = False,
+) -> torch.optim.Optimizer:
+    """The optimizer the measured runs use.
+
+    ``use_8bit_adam=True`` is the L4 plan's requirement and it is **not** a
+    suggestion: a missing bitsandbytes or a failed ``AdamW8bit`` construction
+    raises with the fix, exactly like the notebook's own ``build_optimizer``.
+    There is no silent fallback to plain AdamW (fp32 AdamW needs ~8.3 GB of
+    state for the 1B model and does not fit the tier the plan targets).
+    """
+    if not use_8bit_adam:
+        return build_optimizer(model, lr, fused=fused, device=device)
+    if device.type != "cuda":
+        raise RuntimeError(
+            "8-bit AdamW needs a CUDA device; pass --no-adam-8bit for a CPU "
+            "dry run (this is a wiring check, not a measurement)"
+        )
+    try:
+        import bitsandbytes as bnb  # noqa: PLC0415 - optional dependency
+    except Exception as exc:  # noqa: BLE001 - re-raised with the fix
+        raise RuntimeError(
+            "8-bit AdamW is required by the L4 plan but bitsandbytes is not "
+            f"importable ({type(exc).__name__}: {exc}). Install it "
+            "(pip install bitsandbytes); do not disable it to save memory."
+        ) from exc
+    try:
+        return bnb.optim.AdamW8bit(model.parameters(), lr=lr)
+    except Exception as exc:  # noqa: BLE001 - re-raised with the fix
+        raise RuntimeError(
+            f"bitsandbytes AdamW8bit construction failed: {type(exc).__name__}: {exc}"
+        ) from exc
+
+
+def optimizer_identity(opt: Optional[torch.optim.Optimizer]) -> str:
+    """Name the optimizer that actually ran (recorded in every result)."""
+    if opt is None:
+        return "none (no optimizer state)"
+    name = type(opt).__name__
+    module = type(opt).__module__ or ""
+    if "8bit" in name.lower():
+        return f"{name} (bitsandbytes 8-bit)"
+    if module.startswith("torch"):
+        return f"{name} (torch)"
+    return f"{name} ({module})"
+
+
+def log_attention_backend(requested: str, model: TalosGPT) -> Dict[str, Any]:
+    """The one-line attention-backend selection log (and its report record).
+
+    The grep-verified gap: nothing recorded *which* attention kernel actually
+    ran, so a silent SDPA -> plain fallback was invisible in the results. The
+    effective backend is read off the built model, not inferred from the flag.
+    """
+    backend = getattr(model, "backend", None)
+    effective = type(backend).__name__ if backend is not None else "unknown"
+    plain_fallback = bool(requested == "sdpa" and "SDPA" not in effective)
+    info = {
+        "requested": requested,
+        "effective": effective,
+        "plain_fallback": plain_fallback,
+        "torch_sdpa_available": hasattr(
+            torch.nn.functional, "scaled_dot_product_attention"
+        ),
+    }
+    print(
+        f"[benchmark] attention backend: requested={requested} "
+        f"effective={effective} plain_fallback={plain_fallback}"
+    )
+    return info
+
+
+# ---------------------------------------------------------------------------
 # Train-step benchmark
 # ---------------------------------------------------------------------------
 @dataclass
@@ -637,6 +815,15 @@ class TrainBenchResult:
     peak_reserved_mib: Optional[int] = None
     gpu: Optional[Dict[str, Any]] = None
     final_loss: Optional[float] = None
+    #: Per-measured-step tokens/sec (the samples the CI is computed from).
+    tokens_per_sec_samples: List[float] = field(default_factory=list)
+    median_tokens_per_sec: Optional[float] = None
+    tokens_per_sec_ci95: Optional[List[float]] = None
+    #: Optimizer steps the fp16 GradScaler refused (inf/nan grads). Must be 0
+    #: for a throughput number to describe real optimizer steps.
+    skipped_updates: int = 0
+    #: Which optimizer actually ran (8-bit AdamW is required on the L4 plan).
+    optimizer: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -671,6 +858,7 @@ def run_train_bench(
     measure_steps: int = DEFAULT_MEASURE_STEPS,
     seed: int = 0,
     with_optimizer: bool = True,
+    use_8bit_adam: bool = False,
     lr: float = 1e-4,
     sample_gpu: bool = True,
     smi_interval_s: float = 0.2,
@@ -698,7 +886,9 @@ def run_train_bench(
         model.train()
         model.set_gradient_checkpointing(bool(cfg.grad_checkpoint))
         if with_optimizer:
-            opt = build_optimizer(model, lr, fused=False, device=device)
+            opt = build_bench_optimizer(
+                model, lr, device, use_8bit_adam=use_8bit_adam
+            )
 
         _sync(device)
         _empty_cache(device)
@@ -710,6 +900,8 @@ def run_train_bench(
         measure_s = 0.0
         measure_steps_done = 0
         last_loss: Optional[float] = None
+        step_rates: List[float] = []
+        skipped_updates = 0
 
         for step_idx in range(total_steps):
             measuring = step_idx >= int(warmup_steps)
@@ -742,19 +934,34 @@ def run_train_bench(
                     scaled.backward()
                 del logits, loss, scaled
             if opt is not None:
+                prev_scale = scaler.get_scale() if amp_fp16 else None
                 if amp_fp16:
                     scaler.unscale_(opt)
                 scaler.step(opt)
                 scaler.update()
+                if (
+                    amp_fp16
+                    and prev_scale is not None
+                    and scaler.get_scale() < prev_scale
+                ):
+                    # The scaler refused the step (inf/nan grads): no optimizer
+                    # update happened, so this step is not a throughput sample.
+                    skipped_updates += 1
                 opt.zero_grad(set_to_none=True)
             if measuring:
                 _sync(device)
-                measure_s += time.perf_counter() - t0
+                step_s = time.perf_counter() - t0
+                measure_s += step_s
                 measure_steps_done += 1
+                if step_s > 0:
+                    step_rates.append(
+                        cfg.microbatch * cfg.seq * max(1, int(cfg.grad_accum)) / step_s
+                    )
 
         gpu = sampler.stop() if sampler is not None else None
         snap = vram_snapshot(device)
-        tokens = cfg.microbatch * cfg.seq * max(1, cfg.grad_accum) * measure_steps_done
+        tokens = cfg.microbatch * cfg.seq * max(1, int(cfg.grad_accum)) * measure_steps_done
+        rate_ci = bootstrap_ci(step_rates)
         return TrainBenchResult(
             label=cfg.label(),
             config=cfg.to_dict(),
@@ -765,6 +972,11 @@ def run_train_bench(
             tokens_per_sec=(
                 round(tokens / measure_s, 2) if measure_s > 0 and tokens else None
             ),
+            tokens_per_sec_samples=rate_ci.get("samples") or [],
+            median_tokens_per_sec=rate_ci["median"],
+            tokens_per_sec_ci95=rate_ci["ci95"],
+            skipped_updates=skipped_updates,
+            optimizer=optimizer_identity(opt),
             ms_per_optimizer_step=(
                 round(1000.0 * measure_s / measure_steps_done, 2)
                 if measure_steps_done else None
@@ -877,7 +1089,26 @@ def run_oom_ladder(
     """
     result = LadderResult(start_microbatch=int(start), seq=int(seq))
     for mb in ladder_microbatches(start, floor):
-        res = attempt(mb)
+        try:
+            res = attempt(mb)
+        except BaseException as exc:  # noqa: BLE001 - a rung must never abort
+            if isinstance(exc, KeyboardInterrupt):
+                raise
+            if _is_oom(exc):
+                # A device that raises instead of returning an OOM result (a
+                # fake raising device in tests, or a torch allocator path that
+                # does not go through run_train_bench) still just fails the rung.
+                result.rungs.append(
+                    LadderRung(microbatch=mb, status="oom", reason=str(exc))
+                )
+                continue
+            result.rungs.append(
+                LadderRung(
+                    microbatch=mb, status="error",
+                    reason=f"{type(exc).__name__}: {exc}",
+                )
+            )
+            continue
         if res.skipped:
             result.rungs.append(
                 LadderRung(microbatch=mb, status="skipped", reason=res.reason)
@@ -931,6 +1162,14 @@ class MatrixEntry:
     gpu_util_pct_mean: Optional[float] = None
     power_w_mean: Optional[float] = None
     reason: Optional[str] = None
+    #: Matched-seed loss (feeds the ckpt on/off parity guard) and telemetry.
+    loss: Optional[float] = None
+    skipped_updates: int = 0
+    optimizer: Optional[str] = None
+    median_tokens_per_sec: Optional[float] = None
+    tokens_per_sec_ci95: Optional[List[float]] = None
+    repeats: int = 0
+    tokens_per_sec_samples: List[float] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -1011,6 +1250,41 @@ def build_matrix_plan(
     return kept[: max(0, int(max_combos))]
 
 
+def build_plan_parity_matrix(
+    *,
+    seq: int,
+    cells: Sequence[Tuple[int, int]] = PLAN_MATRIX_CELLS,
+    amps: Sequence[str] = (PLAN_AMP,),
+    backends: Sequence[str] = (PLAN_ATTENTION_BACKEND,),
+    grad_checkpoints: Sequence[bool] = (False, True),
+) -> List[TrainBenchConfig]:
+    """The frozen L4 plan's own ``(microbatch, grad_accum)`` cells x ckpt on/off.
+
+    Four rows at the defaults: ``(4, 16)`` and ``(2, 32)``, each with activation
+    checkpointing off and on. Both cells hold 64 rows/step, so the objective and
+    the schedule are identical and the only difference is where the memory goes
+    — which is exactly what the owner needs to decide ckpt on/off on an L4. The
+    ckpt on/off pairs at a matched shape are also what the loss-parity guard
+    compares.
+    """
+    plan: List[TrainBenchConfig] = []
+    for microbatch, accum in cells:
+        for ckpt in grad_checkpoints:
+            for amp in amps:
+                for backend in backends:
+                    plan.append(
+                        TrainBenchConfig(
+                            amp=amp,
+                            attention_backend=backend,
+                            grad_checkpoint=bool(ckpt),
+                            grad_accum=int(accum),
+                            microbatch=int(microbatch),
+                            seq=int(seq),
+                        )
+                    )
+    return plan
+
+
 def cpu_offload_note() -> Dict[str, Any]:
     """Honest statement about CPU offload (the engine has no offload path)."""
     return {
@@ -1035,8 +1309,18 @@ def run_activation_matrix(
     warmup_steps: int,
     measure_steps: int,
     seed: int = 0,
+    repeats: int = 1,
+    use_8bit_adam: bool = False,
 ) -> List[MatrixEntry]:
-    """Run every planned combination, recording ok / OOM / skipped per row."""
+    """Run every planned combination, recording ok / OOM / skipped per row.
+
+    Each cell is attempted ``repeats`` times; the reported rate is the **median**
+    of the per-run rates with a seeded bootstrap CI, and the per-run samples stay
+    in the artifact. An OOM (or any other failure) ends that cell's repeats and
+    is recorded as the cell's status — the matrix never aborts and always
+    continues with the next planned row, i.e. it keeps running at the winning
+    microbatch the ladder found.
+    """
     entries: List[MatrixEntry] = []
     bf16_ok = True
     if device.type == "cuda":
@@ -1044,6 +1328,7 @@ def run_activation_matrix(
             bf16_ok = bool(torch.cuda.is_bf16_supported())
         except (RuntimeError, AttributeError):  # pragma: no cover - old torch
             bf16_ok = True
+    runs = max(1, int(repeats))
     for cfg in plan:
         if cfg.amp == "bf16" and not bf16_ok:
             entries.append(
@@ -1053,34 +1338,183 @@ def run_activation_matrix(
                 )
             )
             continue
-        res = run_train_bench(
-            model, cfg, device,
-            warmup_steps=warmup_steps, measure_steps=measure_steps, seed=seed,
-        )
-        gpu = res.gpu or {}
-        if res.ok:
-            status = "ok"
-        elif res.oom:
-            status = "oom"
-        elif res.skipped:
-            status = "skipped"
-        else:
-            status = "error"
+        rates: List[float] = []
+        status = "ok"
+        reason: Optional[str] = None
+        last: Optional[TrainBenchResult] = None
+        for _rep in range(runs):
+            res = run_train_bench(
+                model, cfg, device,
+                warmup_steps=warmup_steps, measure_steps=measure_steps, seed=seed,
+                use_8bit_adam=use_8bit_adam,
+            )
+            last = res
+            if res.ok:
+                if res.tokens_per_sec is not None:
+                    rates.append(float(res.tokens_per_sec))
+                continue
+            status = "oom" if res.oom else ("skipped" if res.skipped else "error")
+            reason = res.reason
+            break
+        ci = bootstrap_ci(rates, seed=seed)
+        gpu = (last.gpu or {}) if last is not None else {}
         entries.append(
             MatrixEntry(
                 label=cfg.label(),
                 config=cfg.to_dict(),
                 status=status,
-                tokens_per_sec=res.tokens_per_sec,
-                ms_per_optimizer_step=res.ms_per_optimizer_step,
-                peak_allocated_mib=res.peak_allocated_mib,
-                peak_reserved_mib=res.peak_reserved_mib,
+                tokens_per_sec=ci["median"] if rates else (
+                    None if last is None else last.tokens_per_sec
+                ),
+                ms_per_optimizer_step=None if last is None else last.ms_per_optimizer_step,
+                peak_allocated_mib=None if last is None else last.peak_allocated_mib,
+                peak_reserved_mib=None if last is None else last.peak_reserved_mib,
                 gpu_util_pct_mean=gpu.get("gpu_util_pct_mean"),
                 power_w_mean=gpu.get("power_w_mean"),
-                reason=res.reason,
+                reason=reason,
+                loss=None if last is None else last.final_loss,
+                skipped_updates=0 if last is None else last.skipped_updates,
+                optimizer=None if last is None else last.optimizer,
+                median_tokens_per_sec=ci["median"],
+                tokens_per_sec_ci95=ci["ci95"],
+                repeats=len(rates),
+                tokens_per_sec_samples=list(ci.get("samples") or []),
             )
         )
     return entries
+
+
+def loss_parity_guard(
+    entries: Sequence[MatrixEntry], *, tol: float = LOSS_PARITY_TOL
+) -> Dict[str, Any]:
+    """Matched-seed loss guard: ckpt on vs ckpt off at the same shape.
+
+    Both arms see the same synthetic batches at the same seed, so the only
+    difference is whether activations were recomputed. The last-step losses must
+    agree within ``tol`` (1e-4 by default); a larger gap means the checkpointing
+    flag changed the computation, not just the memory profile, and the throughput
+    comparison between those two rows would not be like-for-like.
+
+    Recomputation is not bit-identical in principle, so a small gap is expected;
+    the guard is deliberately reported as data (per-pair ``abs_delta``) rather
+    than as a pass/fail the owner has to trust.
+    """
+    by_shape: Dict[Tuple[Any, ...], Dict[bool, MatrixEntry]] = {}
+    for entry in entries:
+        cfg = entry.config
+        key = (
+            cfg.get("amp"), cfg.get("attention_backend"),
+            cfg.get("microbatch"), cfg.get("grad_accum"), cfg.get("seq"),
+        )
+        by_shape.setdefault(key, {})[bool(cfg.get("grad_checkpoint"))] = entry
+    pairs: List[Dict[str, Any]] = []
+    for key, arms in sorted(by_shape.items(), key=lambda kv: str(kv[0])):
+        if True not in arms or False not in arms:
+            continue
+        on, off = arms[True], arms[False]
+        if on.loss is None or off.loss is None:
+            pairs.append({
+                "amp": key[0], "microbatch": key[2], "grad_accum": key[3],
+                "seq": key[4], "compared": False,
+                "reason": "one arm has no measured loss (OOM/skipped)",
+            })
+            continue
+        delta = abs(float(on.loss) - float(off.loss))
+        pairs.append({
+            "amp": key[0],
+            "microbatch": key[2],
+            "grad_accum": key[3],
+            "seq": key[4],
+            "compared": True,
+            "loss_ckpt_on": round(float(on.loss), 8),
+            "loss_ckpt_off": round(float(off.loss), 8),
+            "abs_delta": round(delta, 10),
+            "ok": bool(delta <= float(tol)),
+        })
+    compared = [p for p in pairs if p.get("compared")]
+    return {
+        "threshold": float(tol),
+        "pairs": pairs,
+        "ok": all(p["ok"] for p in compared) if compared else None,
+        "note": (
+            "matched-seed last-step loss, ckpt on vs off at the same "
+            "(amp, microbatch, accum, seq); recomputation can perturb the last "
+            "digit, so the per-pair abs_delta is reported alongside the verdict"
+        ),
+    }
+
+
+def plan_parity_report(args: argparse.Namespace) -> Dict[str, Any]:
+    """Compare the harness's settings with the frozen L4 plan (read-only).
+
+    Every mismatch is a harness default to fix — never a plan to edit. The
+    notebook's own sizing function is imported (it is torch-free) so the parity
+    claim is checked against the plan's code, not against a remembered constant.
+    """
+    checks: List[Dict[str, Any]] = []
+
+    def _check(name: str, plan_value: Any, harness_value: Any) -> None:
+        checks.append({
+            "check": name,
+            "plan": plan_value,
+            "harness": harness_value,
+            "ok": plan_value == harness_value,
+        })
+
+    _check("preset", PLAN_PRESET, args.preset)
+    _check("seq", PLAN_SEQ, args.seq)
+    _check("amp", PLAN_AMP, args.amp)
+    _check(
+        "attention_backend",
+        PLAN_ATTENTION_BACKEND,
+        "auto" if args.attention_backend == "auto" else args.attention_backend,
+    )
+    _check("grad_checkpoint", PLAN_GRAD_CHECKPOINT, bool(args.grad_checkpoint))
+    _check("grad_accum", PLAN_GRAD_ACCUM, int(args.grad_accum))
+    _check("adam_8bit", PLAN_USE_8BIT_ADAM, bool(args.adam_8bit))
+
+    notebook: Dict[str, Any]
+    try:
+        from notebooks.talos_hardware import (  # noqa: PLC0415 - torch-free module
+            ROWS_PER_STEP,
+            batch_shape_for_vram,
+        )
+
+        micro, accum = batch_shape_for_vram(22.5)  # L4: 24 GB nominal
+        notebook = {
+            "source": "notebooks/talos_hardware.batch_shape_for_vram(22.5)",
+            "micro_batch": micro,
+            "grad_accum": accum,
+            "rows_per_step": ROWS_PER_STEP,
+        }
+        _check("notebook_micro_batch", micro, PLAN_MICRO_BATCH)
+        _check("notebook_grad_accum", accum, PLAN_GRAD_ACCUM)
+        _check(
+            "tokens_per_step",
+            int(ROWS_PER_STEP) * PLAN_SEQ,
+            PLAN_MICRO_BATCH * PLAN_GRAD_ACCUM * PLAN_SEQ,
+        )
+    except Exception as exc:  # noqa: BLE001 - the check degrades honestly
+        notebook = {
+            "source": "notebooks/talos_hardware",
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+    return {
+        "plan_source": "notebooks/talos_hardware.plan_for_gpu (L4 tier)",
+        "notebook_cross_check": notebook,
+        "checks": checks,
+        "ok": all(c["ok"] for c in checks),
+        "deviations_fixed_in": "this harness's defaults (the frozen plan was never edited)",
+        "override_flags": {
+            "grad_accum": "--grad-accum",
+            "grad_checkpoint": "--grad-checkpoint / --no-grad-checkpoint",
+            "adam_8bit": "--adam-8bit / --no-adam-8bit",
+            "microbatch_start": "--microbatch-start / --ladder-start",
+            "attention_backend": "--attention-backend",
+        },
+    }
+
+
 
 
 # ---------------------------------------------------------------------------
@@ -1979,6 +2413,10 @@ def validate_guards(args: argparse.Namespace) -> None:
         raise GuardError("--microbatch-start must be >= 1")
     if args.grad_accum < 1:
         raise GuardError("--grad-accum must be >= 1")
+    if args.repeats < 1:
+        raise GuardError("--repeats must be >= 1")
+    if args.ladder_start is not None and args.ladder_start < 1:
+        raise GuardError("--ladder-start must be >= 1")
     if args.preset not in ALL_PRESETS:
         raise GuardError(
             f"--preset {args.preset!r} is not a registered preset "
@@ -2080,6 +2518,9 @@ def build_report(
     inference: Optional[InferenceBenchResult],
     resume: Optional[ResumeHarnessResult],
     dry_run: bool,
+    plan_parity: Optional[Dict[str, Any]] = None,
+    attention_info: Optional[Dict[str, Any]] = None,
+    loss_guard: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Assemble the results JSON (the contract the owner reads)."""
     rate, rate_source, rate_measured = _primary_rate(ladder, matrix)
@@ -2135,6 +2576,32 @@ def build_report(
             "inference": None if inference is None else inference.to_dict(),
         },
         "resume_harness": None if resume is None else resume.to_dict(),
+        "plan_parity": plan_parity,
+        "telemetry": {
+            "attention_backend": attention_info,
+            "adam_8bit_required_by_plan": PLAN_USE_8BIT_ADAM,
+            "optimizer_used": (
+                None if matrix is None or not matrix else matrix[0].optimizer
+            ),
+            "repeats_per_matrix_cell": int(args.repeats),
+            "bootstrap": {
+                "statistic": "median of per-run tokens/sec",
+                "resamples": 1000,
+                "confidence": 0.95,
+                "seed": 0,
+            },
+        },
+        "guards": {
+            "skipped_updates": {
+                "total": sum(e.skipped_updates for e in (matrix or [])),
+                "ok": all(e.skipped_updates == 0 for e in (matrix or [])),
+                "note": (
+                    "optimizer steps the fp16 GradScaler refused; a non-zero "
+                    "total means that cell's tokens/sec is not a clean step rate"
+                ),
+            },
+            "loss_parity": loss_guard,
+        },
         "projections": projections,
         "projection_basis": {
             "tokens_per_sec": rate,
@@ -2179,6 +2646,20 @@ def format_summary(report: Dict[str, Any]) -> str:
     add(f"model          : {model.get('params'):,} params, vocab "
         f"{model.get('vocab_size')}, {model.get('layers')} layers, "
         f"{model.get('hidden')} hidden" if model.get("params") else "model: n/a")
+
+    parity = report.get("plan_parity") or {}
+    if parity:
+        add(f"plan parity    : {'OK' if parity.get('ok') else 'DEVIATES'} "
+            f"({parity.get('plan_source')})")
+    attention = (report.get("telemetry") or {}).get("attention_backend") or {}
+    if attention:
+        add(f"attention      : requested={attention.get('requested')} "
+            f"effective={attention.get('effective')} "
+            f"plain_fallback={attention.get('plain_fallback')}")
+    guards = report.get("guards") or {}
+    if guards.get("loss_parity") is not None:
+        add(f"loss parity    : {guards['loss_parity'].get('ok')} "
+            f"(|delta| <= {guards['loss_parity'].get('threshold')})")
 
     ladder = report.get("measured", {}).get("ladder")
     if ladder:
@@ -2354,17 +2835,31 @@ def make_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--seq", type=int, default=DEFAULT_SEQ,
                    help="sequence length for the ladder/matrix")
     p.add_argument("--microbatch-start", type=int, default=DEFAULT_MICROBATCH_START,
-                   help="largest microbatch tried by the OOM ladder (halved to 1)")
+                   help="largest microbatch tried by the OOM ladder (halved to 1); "
+                        "default is one rung above the plan's micro 4")
+    p.add_argument("--ladder-start", type=int, default=None,
+                   help="explicit OOM-ladder start (overrides --microbatch-start); "
+                        "use 4 to sweep only the plan microbatch and below")
     p.add_argument("--amp", default="bf16", choices=AMP_CHOICES,
                    help="AMP mode for the headline measured run "
                         "(bf16 on L4/A100; a T4 uses fp16 + GradScaler)")
     p.add_argument("--attention-backend", default="sdpa",
                    choices=ATTENTION_BACKEND_CHOICES,
                    help="attention backend for the headline measured run")
-    p.add_argument("--grad-checkpoint", action="store_true",
-                   help="enable activation checkpointing for the headline run")
-    p.add_argument("--grad-accum", type=int, default=1,
-                   help="gradient accumulation for the headline run")
+    p.add_argument("--grad-checkpoint", action=argparse.BooleanOptionalAction,
+                   default=PLAN_GRAD_CHECKPOINT,
+                   help="activation checkpointing (the L4 plan has it ON; "
+                        "--no-grad-checkpoint measures the off cell)")
+    p.add_argument("--grad-accum", type=int, default=PLAN_GRAD_ACCUM,
+                   help="gradient accumulation (the L4 plan uses 16 x micro 4 = "
+                        "64 rows/step)")
+    p.add_argument("--adam-8bit", action=argparse.BooleanOptionalAction,
+                   default=PLAN_USE_8BIT_ADAM,
+                   help="8-bit AdamW via bitsandbytes (REQUIRED by the L4 plan; "
+                        "--no-adam-8bit is for CPU wiring checks only)")
+    p.add_argument("--repeats", type=int, default=DEFAULT_REPEATS,
+                   help="repeats per activation-matrix cell (paired medians + "
+                        "bootstrap CI)")
     p.add_argument("--max-steps", type=int, default=DEFAULT_MAX_STEPS,
                    help="hard cap on measured optimizer steps per benchmark; "
                         f"above {DEFAULT_MAX_STEPS} requires --confirm-full-run")
@@ -2401,6 +2896,10 @@ def make_arg_parser() -> argparse.ArgumentParser:
                         "activation memory from optimizer memory)")
     p.add_argument("--matrix-full", action="store_true",
                    help="full cross product instead of the curated matrix")
+    p.add_argument("--matrix-curated", action="store_true",
+                   help="use the wide curated matrix (amp x backend x ckpt) "
+                        "instead of the plan-parity cells (micro{4,2} x "
+                        "accum{16,32} x ckpt on/off)")
     p.add_argument("--matrix-max-combos", type=int, default=12,
                    help="cap on activation-matrix rows")
     p.add_argument("--inference-batch", type=int, default=1,
@@ -2473,6 +2972,30 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     print(f"[benchmark] device={device} dry_run={dry_run} preset={args.preset} "
           f"functional={functional_preset} seq={functional_seq}")
 
+    # 8-bit AdamW is the L4 plan's requirement; a CPU run is a wiring check and
+    # says so rather than pretending the plan was measured.
+    use_8bit = bool(args.adam_8bit and device.type == "cuda")
+    if args.adam_8bit and device.type != "cuda":
+        print(
+            "[benchmark] 8-bit AdamW: required on CUDA by the L4 plan; this run "
+            "is a CPU wiring check and uses torch AdamW instead",
+            file=sys.stderr,
+        )
+    plan_parity = plan_parity_report(args)
+    print(
+        f"[benchmark] plan parity vs the frozen L4 plan: "
+        f"{'OK' if plan_parity['ok'] else 'DEVIATES'}"
+    )
+    if not plan_parity["ok"]:
+        for check in plan_parity["checks"]:
+            if not check["ok"]:
+                print(
+                    f"[benchmark]   {check['check']}: plan={check['plan']!r} "
+                    f"harness={check['harness']!r} (override flag documented in "
+                    "the results JSON)",
+                    file=sys.stderr,
+                )
+
     # ---- model -----------------------------------------------------------
     model: Optional[TalosGPT] = None
     model_info: Dict[str, Any] = {}
@@ -2483,6 +3006,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except (ValueError, RuntimeError) as exc:
         print(f"error: could not build preset model: {exc}", file=sys.stderr)
         return EXIT_GUARD
+    attention_info = log_attention_backend(backend, model)
 
     if args.preset in TOKENIZER_ASSET_PRESETS and not dry_run:
         # Report the sha-verified tokenizer asset the 1B preset trains with.
@@ -2545,7 +3069,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ladder: Optional[LadderResult] = None
     if not args.skip_ladder:
         with_opt = not args.no_ladder_optimizer
-        start_mb = args.microbatch_start if not dry_run else min(args.microbatch_start, 4)
+        start_mb = int(args.ladder_start or args.microbatch_start)
+        if dry_run:
+            start_mb = min(start_mb, 4)
 
         def _attempt(mb: int) -> TrainBenchResult:
             cfg = TrainBenchConfig(
@@ -2564,7 +3090,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return run_train_bench(
                 model, cfg, device, warmup_steps=warmup_steps,
                 measure_steps=measure_steps, with_optimizer=with_opt,
-                smi_interval_s=args.smi_interval_s,
+                use_8bit_adam=use_8bit, smi_interval_s=args.smi_interval_s,
             )
 
         ladder = run_oom_ladder(_attempt, start=start_mb, seq=functional_seq)
@@ -2607,16 +3133,30 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             if ladder is not None and ladder.winner_microbatch
             else [1]
         )
-        plan = build_matrix_plan(
-            microbatches=mb_list,
-            seq=functional_seq,
-            full=args.matrix_full,
-            max_combos=args.matrix_max_combos,
-        )
+        if args.matrix_full or args.matrix_curated:
+            plan = build_matrix_plan(
+                microbatches=mb_list,
+                seq=functional_seq,
+                full=args.matrix_full,
+                max_combos=args.matrix_max_combos,
+            )
+        else:
+            # Default: the frozen plan's own cells (micro{4,2} x accum{16,32})
+            # with activation checkpointing off and on.
+            plan = build_plan_parity_matrix(seq=functional_seq)
         matrix = run_activation_matrix(
             model, plan, device, warmup_steps=warmup_steps,
-            measure_steps=measure_steps,
+            measure_steps=measure_steps, repeats=args.repeats,
+            use_8bit_adam=use_8bit,
         )
+        loss_guard = loss_parity_guard(matrix)
+        if loss_guard["ok"] is False:
+            print(
+                "[benchmark] WARNING: ckpt on/off losses differ by more than "
+                f"{loss_guard['threshold']} at the same seed — see "
+                "guards.loss_parity in the results JSON",
+                file=sys.stderr,
+            )
 
     # ---- inference -------------------------------------------------------
     inference: Optional[InferenceBenchResult] = None
@@ -2635,6 +3175,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     report = build_report(
         args=args, env=env, model_info=model_info, ladder=ladder,
         matrix=matrix, inference=inference, resume=resume, dry_run=dry_run,
+        plan_parity=plan_parity, attention_info=attention_info,
+        loss_guard=loss_guard,
     )
     report["work_dir"] = work_dir
 
