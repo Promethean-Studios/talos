@@ -1,0 +1,2707 @@
+{
+  "schema_version": 1,
+  "name": "talos-ddm-corpus-qc",
+  "timestamp_utc": "2026-12-05T06:35:47Z",
+  "provenance": {
+    "corpus_dir": "/home/team/shared/corpus-1b-49k",
+    "manifest_sha256": "dc2fb7f2fd8602d3a2d35ddcc3da0fb9e62aee310791ac76f6f2d458f645aab6",
+    "run_metadata_sha256": "6fe1baf8952fcf9143502fbacde79470f44842b0e7086c0ae1f0f333661b6048",
+    "dataset": {
+      "dataset": "HuggingFaceFW/fineweb-edu",
+      "config": "sample-10BT",
+      "split": "train",
+      "revision": "87f09149ef4734204d70ed1d046ddc9ca3f2b8f9",
+      "sha": "87f09149ef4734204d70ed1d046ddc9ca3f2b8f9"
+    },
+    "tokenizer": {
+      "sha256": "c7d26acebad67be04af9b16cb72a812156cf3a708121a8ee9bf794d6a95c8684",
+      "vocab_size": 49152
+    },
+    "packed_at": "2026-11-17T22:11:03.229838+00:00",
+    "git_commit": "777f9c62f979eac4832ec9d80d4612a362311388",
+    "host_python": "3.12.3",
+    "numpy": "2.5.5",
+    "platform": "Linux-6.12.75+-x86_64-with-glibc2.39",
+    "shard_count": 218,
+    "wall_s": 4.433
+  },
+  "parameters": {
+    "corpus_dir": "/home/team/shared/corpus-1b-49k",
+    "sample_rows": 2000,
+    "shingle": 5,
+    "minhash_perms": 32,
+    "near_dup_threshold": 0.8,
+    "seed": 0,
+    "top_k": 20,
+    "zipf_ranks": 1000,
+    "row_chunk": 4096,
+    "target_stage_a_tokens": 500000000,
+    "max_passes": 2.0
+  },
+  "corpus": {
+    "corpus_dir": "/home/team/shared/corpus-1b-49k",
+    "num_shards": 218,
+    "shards_by_phase": {
+      "train": 204,
+      "val": 14
+    },
+    "seq_len": 512,
+    "dtype": "uint16",
+    "rows": 429698,
+    "rows_by_phase": {
+      "train": 400386,
+      "val": 29312
+    },
+    "tokens_incl_padding": 220005376,
+    "pad_tokens": 141,
+    "eos_tokens": 217386,
+    "real_tokens": 220005235,
+    "bytes_on_disk": 440038656,
+    "per_shard": [
+      {
+        "shard": "shard-train-0000.npy",
+        "phase": "train",
+        "rows": 2066,
+        "seq_len": 512,
+        "tokens_incl_padding": 1057792,
+        "pad_tokens": 0,
+        "eos_tokens": 998,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2115712
+      },
+      {
+        "shard": "shard-train-0001.npy",
+        "phase": "train",
+        "rows": 2043,
+        "seq_len": 512,
+        "tokens_incl_padding": 1046016,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2092160
+      },
+      {
+        "shard": "shard-train-0002.npy",
+        "phase": "train",
+        "rows": 2234,
+        "seq_len": 512,
+        "tokens_incl_padding": 1143808,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2287744
+      },
+      {
+        "shard": "shard-train-0003.npy",
+        "phase": "train",
+        "rows": 2037,
+        "seq_len": 512,
+        "tokens_incl_padding": 1042944,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2086016
+      },
+      {
+        "shard": "shard-train-0004.npy",
+        "phase": "train",
+        "rows": 2001,
+        "seq_len": 512,
+        "tokens_incl_padding": 1024512,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2049152
+      },
+      {
+        "shard": "shard-train-0005.npy",
+        "phase": "train",
+        "rows": 1866,
+        "seq_len": 512,
+        "tokens_incl_padding": 955392,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1910912
+      },
+      {
+        "shard": "shard-train-0006.npy",
+        "phase": "train",
+        "rows": 1896,
+        "seq_len": 512,
+        "tokens_incl_padding": 970752,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1941632
+      },
+      {
+        "shard": "shard-train-0007.npy",
+        "phase": "train",
+        "rows": 1760,
+        "seq_len": 512,
+        "tokens_incl_padding": 901120,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1802368
+      },
+      {
+        "shard": "shard-train-0008.npy",
+        "phase": "train",
+        "rows": 1873,
+        "seq_len": 512,
+        "tokens_incl_padding": 958976,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1918080
+      },
+      {
+        "shard": "shard-train-0009.npy",
+        "phase": "train",
+        "rows": 1836,
+        "seq_len": 512,
+        "tokens_incl_padding": 940032,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1880192
+      },
+      {
+        "shard": "shard-train-0010.npy",
+        "phase": "train",
+        "rows": 1751,
+        "seq_len": 512,
+        "tokens_incl_padding": 896512,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1793152
+      },
+      {
+        "shard": "shard-train-0011.npy",
+        "phase": "train",
+        "rows": 2100,
+        "seq_len": 512,
+        "tokens_incl_padding": 1075200,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2150528
+      },
+      {
+        "shard": "shard-train-0012.npy",
+        "phase": "train",
+        "rows": 1877,
+        "seq_len": 512,
+        "tokens_incl_padding": 961024,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1922176
+      },
+      {
+        "shard": "shard-train-0013.npy",
+        "phase": "train",
+        "rows": 1858,
+        "seq_len": 512,
+        "tokens_incl_padding": 951296,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1902720
+      },
+      {
+        "shard": "shard-train-0014.npy",
+        "phase": "train",
+        "rows": 1833,
+        "seq_len": 512,
+        "tokens_incl_padding": 938496,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1877120
+      },
+      {
+        "shard": "shard-train-0015.npy",
+        "phase": "train",
+        "rows": 1972,
+        "seq_len": 512,
+        "tokens_incl_padding": 1009664,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2019456
+      },
+      {
+        "shard": "shard-train-0016.npy",
+        "phase": "train",
+        "rows": 2002,
+        "seq_len": 512,
+        "tokens_incl_padding": 1025024,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2050176
+      },
+      {
+        "shard": "shard-train-0017.npy",
+        "phase": "train",
+        "rows": 2045,
+        "seq_len": 512,
+        "tokens_incl_padding": 1047040,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2094208
+      },
+      {
+        "shard": "shard-train-0018.npy",
+        "phase": "train",
+        "rows": 2083,
+        "seq_len": 512,
+        "tokens_incl_padding": 1066496,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2133120
+      },
+      {
+        "shard": "shard-train-0019.npy",
+        "phase": "train",
+        "rows": 2062,
+        "seq_len": 512,
+        "tokens_incl_padding": 1055744,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2111616
+      },
+      {
+        "shard": "shard-train-0020.npy",
+        "phase": "train",
+        "rows": 2136,
+        "seq_len": 512,
+        "tokens_incl_padding": 1093632,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2187392
+      },
+      {
+        "shard": "shard-train-0021.npy",
+        "phase": "train",
+        "rows": 2262,
+        "seq_len": 512,
+        "tokens_incl_padding": 1158144,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2316416
+      },
+      {
+        "shard": "shard-train-0022.npy",
+        "phase": "train",
+        "rows": 2087,
+        "seq_len": 512,
+        "tokens_incl_padding": 1068544,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2137216
+      },
+      {
+        "shard": "shard-train-0023.npy",
+        "phase": "train",
+        "rows": 2127,
+        "seq_len": 512,
+        "tokens_incl_padding": 1089024,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2178176
+      },
+      {
+        "shard": "shard-train-0024.npy",
+        "phase": "train",
+        "rows": 1938,
+        "seq_len": 512,
+        "tokens_incl_padding": 992256,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1984640
+      },
+      {
+        "shard": "shard-train-0025.npy",
+        "phase": "train",
+        "rows": 2142,
+        "seq_len": 512,
+        "tokens_incl_padding": 1096704,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2193536
+      },
+      {
+        "shard": "shard-train-0026.npy",
+        "phase": "train",
+        "rows": 2043,
+        "seq_len": 512,
+        "tokens_incl_padding": 1046016,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2092160
+      },
+      {
+        "shard": "shard-train-0027.npy",
+        "phase": "train",
+        "rows": 2025,
+        "seq_len": 512,
+        "tokens_incl_padding": 1036800,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2073728
+      },
+      {
+        "shard": "shard-train-0028.npy",
+        "phase": "train",
+        "rows": 2058,
+        "seq_len": 512,
+        "tokens_incl_padding": 1053696,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2107520
+      },
+      {
+        "shard": "shard-train-0029.npy",
+        "phase": "train",
+        "rows": 2009,
+        "seq_len": 512,
+        "tokens_incl_padding": 1028608,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2057344
+      },
+      {
+        "shard": "shard-train-0030.npy",
+        "phase": "train",
+        "rows": 1960,
+        "seq_len": 512,
+        "tokens_incl_padding": 1003520,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2007168
+      },
+      {
+        "shard": "shard-train-0031.npy",
+        "phase": "train",
+        "rows": 1866,
+        "seq_len": 512,
+        "tokens_incl_padding": 955392,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1910912
+      },
+      {
+        "shard": "shard-train-0032.npy",
+        "phase": "train",
+        "rows": 1940,
+        "seq_len": 512,
+        "tokens_incl_padding": 993280,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1986688
+      },
+      {
+        "shard": "shard-train-0033.npy",
+        "phase": "train",
+        "rows": 2206,
+        "seq_len": 512,
+        "tokens_incl_padding": 1129472,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2259072
+      },
+      {
+        "shard": "shard-train-0034.npy",
+        "phase": "train",
+        "rows": 1888,
+        "seq_len": 512,
+        "tokens_incl_padding": 966656,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1933440
+      },
+      {
+        "shard": "shard-train-0035.npy",
+        "phase": "train",
+        "rows": 2106,
+        "seq_len": 512,
+        "tokens_incl_padding": 1078272,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2156672
+      },
+      {
+        "shard": "shard-train-0036.npy",
+        "phase": "train",
+        "rows": 1982,
+        "seq_len": 512,
+        "tokens_incl_padding": 1014784,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2029696
+      },
+      {
+        "shard": "shard-train-0037.npy",
+        "phase": "train",
+        "rows": 1867,
+        "seq_len": 512,
+        "tokens_incl_padding": 955904,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1911936
+      },
+      {
+        "shard": "shard-train-0038.npy",
+        "phase": "train",
+        "rows": 2034,
+        "seq_len": 512,
+        "tokens_incl_padding": 1041408,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2082944
+      },
+      {
+        "shard": "shard-train-0039.npy",
+        "phase": "train",
+        "rows": 1863,
+        "seq_len": 512,
+        "tokens_incl_padding": 953856,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1907840
+      },
+      {
+        "shard": "shard-train-0040.npy",
+        "phase": "train",
+        "rows": 2064,
+        "seq_len": 512,
+        "tokens_incl_padding": 1056768,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2113664
+      },
+      {
+        "shard": "shard-train-0041.npy",
+        "phase": "train",
+        "rows": 1909,
+        "seq_len": 512,
+        "tokens_incl_padding": 977408,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1954944
+      },
+      {
+        "shard": "shard-train-0042.npy",
+        "phase": "train",
+        "rows": 2101,
+        "seq_len": 512,
+        "tokens_incl_padding": 1075712,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2151552
+      },
+      {
+        "shard": "shard-train-0043.npy",
+        "phase": "train",
+        "rows": 2180,
+        "seq_len": 512,
+        "tokens_incl_padding": 1116160,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2232448
+      },
+      {
+        "shard": "shard-train-0044.npy",
+        "phase": "train",
+        "rows": 2007,
+        "seq_len": 512,
+        "tokens_incl_padding": 1027584,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2055296
+      },
+      {
+        "shard": "shard-train-0045.npy",
+        "phase": "train",
+        "rows": 2241,
+        "seq_len": 512,
+        "tokens_incl_padding": 1147392,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2294912
+      },
+      {
+        "shard": "shard-train-0046.npy",
+        "phase": "train",
+        "rows": 2112,
+        "seq_len": 512,
+        "tokens_incl_padding": 1081344,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2162816
+      },
+      {
+        "shard": "shard-train-0047.npy",
+        "phase": "train",
+        "rows": 2085,
+        "seq_len": 512,
+        "tokens_incl_padding": 1067520,
+        "pad_tokens": 0,
+        "eos_tokens": 998,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2135168
+      },
+      {
+        "shard": "shard-train-0048.npy",
+        "phase": "train",
+        "rows": 2082,
+        "seq_len": 512,
+        "tokens_incl_padding": 1065984,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2132096
+      },
+      {
+        "shard": "shard-train-0049.npy",
+        "phase": "train",
+        "rows": 1881,
+        "seq_len": 512,
+        "tokens_incl_padding": 963072,
+        "pad_tokens": 0,
+        "eos_tokens": 1002,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1926272
+      },
+      {
+        "shard": "shard-train-0050.npy",
+        "phase": "train",
+        "rows": 2026,
+        "seq_len": 512,
+        "tokens_incl_padding": 1037312,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2074752
+      },
+      {
+        "shard": "shard-train-0051.npy",
+        "phase": "train",
+        "rows": 2185,
+        "seq_len": 512,
+        "tokens_incl_padding": 1118720,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2237568
+      },
+      {
+        "shard": "shard-train-0052.npy",
+        "phase": "train",
+        "rows": 2092,
+        "seq_len": 512,
+        "tokens_incl_padding": 1071104,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2142336
+      },
+      {
+        "shard": "shard-train-0053.npy",
+        "phase": "train",
+        "rows": 1833,
+        "seq_len": 512,
+        "tokens_incl_padding": 938496,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1877120
+      },
+      {
+        "shard": "shard-train-0054.npy",
+        "phase": "train",
+        "rows": 1957,
+        "seq_len": 512,
+        "tokens_incl_padding": 1001984,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2004096
+      },
+      {
+        "shard": "shard-train-0055.npy",
+        "phase": "train",
+        "rows": 1911,
+        "seq_len": 512,
+        "tokens_incl_padding": 978432,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1956992
+      },
+      {
+        "shard": "shard-train-0056.npy",
+        "phase": "train",
+        "rows": 1982,
+        "seq_len": 512,
+        "tokens_incl_padding": 1014784,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2029696
+      },
+      {
+        "shard": "shard-train-0057.npy",
+        "phase": "train",
+        "rows": 1648,
+        "seq_len": 512,
+        "tokens_incl_padding": 843776,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1687680
+      },
+      {
+        "shard": "shard-train-0058.npy",
+        "phase": "train",
+        "rows": 1978,
+        "seq_len": 512,
+        "tokens_incl_padding": 1012736,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2025600
+      },
+      {
+        "shard": "shard-train-0059.npy",
+        "phase": "train",
+        "rows": 1693,
+        "seq_len": 512,
+        "tokens_incl_padding": 866816,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1733760
+      },
+      {
+        "shard": "shard-train-0060.npy",
+        "phase": "train",
+        "rows": 1845,
+        "seq_len": 512,
+        "tokens_incl_padding": 944640,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1889408
+      },
+      {
+        "shard": "shard-train-0061.npy",
+        "phase": "train",
+        "rows": 2063,
+        "seq_len": 512,
+        "tokens_incl_padding": 1056256,
+        "pad_tokens": 0,
+        "eos_tokens": 998,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2112640
+      },
+      {
+        "shard": "shard-train-0062.npy",
+        "phase": "train",
+        "rows": 1850,
+        "seq_len": 512,
+        "tokens_incl_padding": 947200,
+        "pad_tokens": 0,
+        "eos_tokens": 1002,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1894528
+      },
+      {
+        "shard": "shard-train-0063.npy",
+        "phase": "train",
+        "rows": 1887,
+        "seq_len": 512,
+        "tokens_incl_padding": 966144,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1932416
+      },
+      {
+        "shard": "shard-train-0064.npy",
+        "phase": "train",
+        "rows": 1860,
+        "seq_len": 512,
+        "tokens_incl_padding": 952320,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1904768
+      },
+      {
+        "shard": "shard-train-0065.npy",
+        "phase": "train",
+        "rows": 1889,
+        "seq_len": 512,
+        "tokens_incl_padding": 967168,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1934464
+      },
+      {
+        "shard": "shard-train-0066.npy",
+        "phase": "train",
+        "rows": 2002,
+        "seq_len": 512,
+        "tokens_incl_padding": 1025024,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2050176
+      },
+      {
+        "shard": "shard-train-0067.npy",
+        "phase": "train",
+        "rows": 1977,
+        "seq_len": 512,
+        "tokens_incl_padding": 1012224,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2024576
+      },
+      {
+        "shard": "shard-train-0068.npy",
+        "phase": "train",
+        "rows": 2031,
+        "seq_len": 512,
+        "tokens_incl_padding": 1039872,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2079872
+      },
+      {
+        "shard": "shard-train-0069.npy",
+        "phase": "train",
+        "rows": 1882,
+        "seq_len": 512,
+        "tokens_incl_padding": 963584,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1927296
+      },
+      {
+        "shard": "shard-train-0070.npy",
+        "phase": "train",
+        "rows": 1989,
+        "seq_len": 512,
+        "tokens_incl_padding": 1018368,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2036864
+      },
+      {
+        "shard": "shard-train-0071.npy",
+        "phase": "train",
+        "rows": 1939,
+        "seq_len": 512,
+        "tokens_incl_padding": 992768,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1985664
+      },
+      {
+        "shard": "shard-train-0072.npy",
+        "phase": "train",
+        "rows": 1981,
+        "seq_len": 512,
+        "tokens_incl_padding": 1014272,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2028672
+      },
+      {
+        "shard": "shard-train-0073.npy",
+        "phase": "train",
+        "rows": 2210,
+        "seq_len": 512,
+        "tokens_incl_padding": 1131520,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2263168
+      },
+      {
+        "shard": "shard-train-0074.npy",
+        "phase": "train",
+        "rows": 2209,
+        "seq_len": 512,
+        "tokens_incl_padding": 1131008,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2262144
+      },
+      {
+        "shard": "shard-train-0075.npy",
+        "phase": "train",
+        "rows": 1918,
+        "seq_len": 512,
+        "tokens_incl_padding": 982016,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1964160
+      },
+      {
+        "shard": "shard-train-0076.npy",
+        "phase": "train",
+        "rows": 1895,
+        "seq_len": 512,
+        "tokens_incl_padding": 970240,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1940608
+      },
+      {
+        "shard": "shard-train-0077.npy",
+        "phase": "train",
+        "rows": 1670,
+        "seq_len": 512,
+        "tokens_incl_padding": 855040,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1710208
+      },
+      {
+        "shard": "shard-train-0078.npy",
+        "phase": "train",
+        "rows": 1814,
+        "seq_len": 512,
+        "tokens_incl_padding": 928768,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1857664
+      },
+      {
+        "shard": "shard-train-0079.npy",
+        "phase": "train",
+        "rows": 2017,
+        "seq_len": 512,
+        "tokens_incl_padding": 1032704,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2065536
+      },
+      {
+        "shard": "shard-train-0080.npy",
+        "phase": "train",
+        "rows": 1973,
+        "seq_len": 512,
+        "tokens_incl_padding": 1010176,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2020480
+      },
+      {
+        "shard": "shard-train-0081.npy",
+        "phase": "train",
+        "rows": 2233,
+        "seq_len": 512,
+        "tokens_incl_padding": 1143296,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2286720
+      },
+      {
+        "shard": "shard-train-0082.npy",
+        "phase": "train",
+        "rows": 1754,
+        "seq_len": 512,
+        "tokens_incl_padding": 898048,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1796224
+      },
+      {
+        "shard": "shard-train-0083.npy",
+        "phase": "train",
+        "rows": 2148,
+        "seq_len": 512,
+        "tokens_incl_padding": 1099776,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2199680
+      },
+      {
+        "shard": "shard-train-0084.npy",
+        "phase": "train",
+        "rows": 1855,
+        "seq_len": 512,
+        "tokens_incl_padding": 949760,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1899648
+      },
+      {
+        "shard": "shard-train-0085.npy",
+        "phase": "train",
+        "rows": 1829,
+        "seq_len": 512,
+        "tokens_incl_padding": 936448,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1873024
+      },
+      {
+        "shard": "shard-train-0086.npy",
+        "phase": "train",
+        "rows": 1718,
+        "seq_len": 512,
+        "tokens_incl_padding": 879616,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1759360
+      },
+      {
+        "shard": "shard-train-0087.npy",
+        "phase": "train",
+        "rows": 1992,
+        "seq_len": 512,
+        "tokens_incl_padding": 1019904,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2039936
+      },
+      {
+        "shard": "shard-train-0088.npy",
+        "phase": "train",
+        "rows": 2082,
+        "seq_len": 512,
+        "tokens_incl_padding": 1065984,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2132096
+      },
+      {
+        "shard": "shard-train-0089.npy",
+        "phase": "train",
+        "rows": 1992,
+        "seq_len": 512,
+        "tokens_incl_padding": 1019904,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2039936
+      },
+      {
+        "shard": "shard-train-0090.npy",
+        "phase": "train",
+        "rows": 2268,
+        "seq_len": 512,
+        "tokens_incl_padding": 1161216,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2322560
+      },
+      {
+        "shard": "shard-train-0091.npy",
+        "phase": "train",
+        "rows": 2350,
+        "seq_len": 512,
+        "tokens_incl_padding": 1203200,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2406528
+      },
+      {
+        "shard": "shard-train-0092.npy",
+        "phase": "train",
+        "rows": 2241,
+        "seq_len": 512,
+        "tokens_incl_padding": 1147392,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2294912
+      },
+      {
+        "shard": "shard-train-0093.npy",
+        "phase": "train",
+        "rows": 2086,
+        "seq_len": 512,
+        "tokens_incl_padding": 1068032,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2136192
+      },
+      {
+        "shard": "shard-train-0094.npy",
+        "phase": "train",
+        "rows": 2133,
+        "seq_len": 512,
+        "tokens_incl_padding": 1092096,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2184320
+      },
+      {
+        "shard": "shard-train-0095.npy",
+        "phase": "train",
+        "rows": 1875,
+        "seq_len": 512,
+        "tokens_incl_padding": 960000,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1920128
+      },
+      {
+        "shard": "shard-train-0096.npy",
+        "phase": "train",
+        "rows": 1897,
+        "seq_len": 512,
+        "tokens_incl_padding": 971264,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1942656
+      },
+      {
+        "shard": "shard-train-0097.npy",
+        "phase": "train",
+        "rows": 1980,
+        "seq_len": 512,
+        "tokens_incl_padding": 1013760,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2027648
+      },
+      {
+        "shard": "shard-train-0098.npy",
+        "phase": "train",
+        "rows": 1986,
+        "seq_len": 512,
+        "tokens_incl_padding": 1016832,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2033792
+      },
+      {
+        "shard": "shard-train-0099.npy",
+        "phase": "train",
+        "rows": 1994,
+        "seq_len": 512,
+        "tokens_incl_padding": 1020928,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2041984
+      },
+      {
+        "shard": "shard-train-0100.npy",
+        "phase": "train",
+        "rows": 1884,
+        "seq_len": 512,
+        "tokens_incl_padding": 964608,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1929344
+      },
+      {
+        "shard": "shard-train-0101.npy",
+        "phase": "train",
+        "rows": 1859,
+        "seq_len": 512,
+        "tokens_incl_padding": 951808,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1903744
+      },
+      {
+        "shard": "shard-train-0102.npy",
+        "phase": "train",
+        "rows": 1744,
+        "seq_len": 512,
+        "tokens_incl_padding": 892928,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1785984
+      },
+      {
+        "shard": "shard-train-0103.npy",
+        "phase": "train",
+        "rows": 1844,
+        "seq_len": 512,
+        "tokens_incl_padding": 944128,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1888384
+      },
+      {
+        "shard": "shard-train-0104.npy",
+        "phase": "train",
+        "rows": 1625,
+        "seq_len": 512,
+        "tokens_incl_padding": 832000,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1664128
+      },
+      {
+        "shard": "shard-train-0105.npy",
+        "phase": "train",
+        "rows": 1945,
+        "seq_len": 512,
+        "tokens_incl_padding": 995840,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1991808
+      },
+      {
+        "shard": "shard-train-0106.npy",
+        "phase": "train",
+        "rows": 1887,
+        "seq_len": 512,
+        "tokens_incl_padding": 966144,
+        "pad_tokens": 0,
+        "eos_tokens": 1002,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1932416
+      },
+      {
+        "shard": "shard-train-0107.npy",
+        "phase": "train",
+        "rows": 1917,
+        "seq_len": 512,
+        "tokens_incl_padding": 981504,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1963136
+      },
+      {
+        "shard": "shard-train-0108.npy",
+        "phase": "train",
+        "rows": 1844,
+        "seq_len": 512,
+        "tokens_incl_padding": 944128,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1888384
+      },
+      {
+        "shard": "shard-train-0109.npy",
+        "phase": "train",
+        "rows": 1911,
+        "seq_len": 512,
+        "tokens_incl_padding": 978432,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1956992
+      },
+      {
+        "shard": "shard-train-0110.npy",
+        "phase": "train",
+        "rows": 1850,
+        "seq_len": 512,
+        "tokens_incl_padding": 947200,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1894528
+      },
+      {
+        "shard": "shard-train-0111.npy",
+        "phase": "train",
+        "rows": 1981,
+        "seq_len": 512,
+        "tokens_incl_padding": 1014272,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2028672
+      },
+      {
+        "shard": "shard-train-0112.npy",
+        "phase": "train",
+        "rows": 1802,
+        "seq_len": 512,
+        "tokens_incl_padding": 922624,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1845376
+      },
+      {
+        "shard": "shard-train-0113.npy",
+        "phase": "train",
+        "rows": 1959,
+        "seq_len": 512,
+        "tokens_incl_padding": 1003008,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2006144
+      },
+      {
+        "shard": "shard-train-0114.npy",
+        "phase": "train",
+        "rows": 2132,
+        "seq_len": 512,
+        "tokens_incl_padding": 1091584,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2183296
+      },
+      {
+        "shard": "shard-train-0115.npy",
+        "phase": "train",
+        "rows": 1985,
+        "seq_len": 512,
+        "tokens_incl_padding": 1016320,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2032768
+      },
+      {
+        "shard": "shard-train-0116.npy",
+        "phase": "train",
+        "rows": 2084,
+        "seq_len": 512,
+        "tokens_incl_padding": 1067008,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2134144
+      },
+      {
+        "shard": "shard-train-0117.npy",
+        "phase": "train",
+        "rows": 2290,
+        "seq_len": 512,
+        "tokens_incl_padding": 1172480,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2345088
+      },
+      {
+        "shard": "shard-train-0118.npy",
+        "phase": "train",
+        "rows": 2191,
+        "seq_len": 512,
+        "tokens_incl_padding": 1121792,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2243712
+      },
+      {
+        "shard": "shard-train-0119.npy",
+        "phase": "train",
+        "rows": 2001,
+        "seq_len": 512,
+        "tokens_incl_padding": 1024512,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2049152
+      },
+      {
+        "shard": "shard-train-0120.npy",
+        "phase": "train",
+        "rows": 2029,
+        "seq_len": 512,
+        "tokens_incl_padding": 1038848,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2077824
+      },
+      {
+        "shard": "shard-train-0121.npy",
+        "phase": "train",
+        "rows": 2074,
+        "seq_len": 512,
+        "tokens_incl_padding": 1061888,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2123904
+      },
+      {
+        "shard": "shard-train-0122.npy",
+        "phase": "train",
+        "rows": 1997,
+        "seq_len": 512,
+        "tokens_incl_padding": 1022464,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2045056
+      },
+      {
+        "shard": "shard-train-0123.npy",
+        "phase": "train",
+        "rows": 1957,
+        "seq_len": 512,
+        "tokens_incl_padding": 1001984,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2004096
+      },
+      {
+        "shard": "shard-train-0124.npy",
+        "phase": "train",
+        "rows": 2013,
+        "seq_len": 512,
+        "tokens_incl_padding": 1030656,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2061440
+      },
+      {
+        "shard": "shard-train-0125.npy",
+        "phase": "train",
+        "rows": 1849,
+        "seq_len": 512,
+        "tokens_incl_padding": 946688,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1893504
+      },
+      {
+        "shard": "shard-train-0126.npy",
+        "phase": "train",
+        "rows": 1887,
+        "seq_len": 512,
+        "tokens_incl_padding": 966144,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1932416
+      },
+      {
+        "shard": "shard-train-0127.npy",
+        "phase": "train",
+        "rows": 1815,
+        "seq_len": 512,
+        "tokens_incl_padding": 929280,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1858688
+      },
+      {
+        "shard": "shard-train-0128.npy",
+        "phase": "train",
+        "rows": 1884,
+        "seq_len": 512,
+        "tokens_incl_padding": 964608,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1929344
+      },
+      {
+        "shard": "shard-train-0129.npy",
+        "phase": "train",
+        "rows": 1856,
+        "seq_len": 512,
+        "tokens_incl_padding": 950272,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1900672
+      },
+      {
+        "shard": "shard-train-0130.npy",
+        "phase": "train",
+        "rows": 1914,
+        "seq_len": 512,
+        "tokens_incl_padding": 979968,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1960064
+      },
+      {
+        "shard": "shard-train-0131.npy",
+        "phase": "train",
+        "rows": 1888,
+        "seq_len": 512,
+        "tokens_incl_padding": 966656,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1933440
+      },
+      {
+        "shard": "shard-train-0132.npy",
+        "phase": "train",
+        "rows": 1892,
+        "seq_len": 512,
+        "tokens_incl_padding": 968704,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1937536
+      },
+      {
+        "shard": "shard-train-0133.npy",
+        "phase": "train",
+        "rows": 2000,
+        "seq_len": 512,
+        "tokens_incl_padding": 1024000,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2048128
+      },
+      {
+        "shard": "shard-train-0134.npy",
+        "phase": "train",
+        "rows": 2023,
+        "seq_len": 512,
+        "tokens_incl_padding": 1035776,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2071680
+      },
+      {
+        "shard": "shard-train-0135.npy",
+        "phase": "train",
+        "rows": 1862,
+        "seq_len": 512,
+        "tokens_incl_padding": 953344,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1906816
+      },
+      {
+        "shard": "shard-train-0136.npy",
+        "phase": "train",
+        "rows": 1958,
+        "seq_len": 512,
+        "tokens_incl_padding": 1002496,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2005120
+      },
+      {
+        "shard": "shard-train-0137.npy",
+        "phase": "train",
+        "rows": 1957,
+        "seq_len": 512,
+        "tokens_incl_padding": 1001984,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2004096
+      },
+      {
+        "shard": "shard-train-0138.npy",
+        "phase": "train",
+        "rows": 2013,
+        "seq_len": 512,
+        "tokens_incl_padding": 1030656,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2061440
+      },
+      {
+        "shard": "shard-train-0139.npy",
+        "phase": "train",
+        "rows": 2284,
+        "seq_len": 512,
+        "tokens_incl_padding": 1169408,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2338944
+      },
+      {
+        "shard": "shard-train-0140.npy",
+        "phase": "train",
+        "rows": 2163,
+        "seq_len": 512,
+        "tokens_incl_padding": 1107456,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2215040
+      },
+      {
+        "shard": "shard-train-0141.npy",
+        "phase": "train",
+        "rows": 2015,
+        "seq_len": 512,
+        "tokens_incl_padding": 1031680,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2063488
+      },
+      {
+        "shard": "shard-train-0142.npy",
+        "phase": "train",
+        "rows": 2045,
+        "seq_len": 512,
+        "tokens_incl_padding": 1047040,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2094208
+      },
+      {
+        "shard": "shard-train-0143.npy",
+        "phase": "train",
+        "rows": 2029,
+        "seq_len": 512,
+        "tokens_incl_padding": 1038848,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2077824
+      },
+      {
+        "shard": "shard-train-0144.npy",
+        "phase": "train",
+        "rows": 1988,
+        "seq_len": 512,
+        "tokens_incl_padding": 1017856,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2035840
+      },
+      {
+        "shard": "shard-train-0145.npy",
+        "phase": "train",
+        "rows": 2051,
+        "seq_len": 512,
+        "tokens_incl_padding": 1050112,
+        "pad_tokens": 0,
+        "eos_tokens": 998,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2100352
+      },
+      {
+        "shard": "shard-train-0146.npy",
+        "phase": "train",
+        "rows": 1707,
+        "seq_len": 512,
+        "tokens_incl_padding": 873984,
+        "pad_tokens": 0,
+        "eos_tokens": 1002,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1748096
+      },
+      {
+        "shard": "shard-train-0147.npy",
+        "phase": "train",
+        "rows": 2008,
+        "seq_len": 512,
+        "tokens_incl_padding": 1028096,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2056320
+      },
+      {
+        "shard": "shard-train-0148.npy",
+        "phase": "train",
+        "rows": 1900,
+        "seq_len": 512,
+        "tokens_incl_padding": 972800,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1945728
+      },
+      {
+        "shard": "shard-train-0149.npy",
+        "phase": "train",
+        "rows": 1755,
+        "seq_len": 512,
+        "tokens_incl_padding": 898560,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1797248
+      },
+      {
+        "shard": "shard-train-0150.npy",
+        "phase": "train",
+        "rows": 1961,
+        "seq_len": 512,
+        "tokens_incl_padding": 1004032,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2008192
+      },
+      {
+        "shard": "shard-train-0151.npy",
+        "phase": "train",
+        "rows": 1883,
+        "seq_len": 512,
+        "tokens_incl_padding": 964096,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1928320
+      },
+      {
+        "shard": "shard-train-0152.npy",
+        "phase": "train",
+        "rows": 1957,
+        "seq_len": 512,
+        "tokens_incl_padding": 1001984,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2004096
+      },
+      {
+        "shard": "shard-train-0153.npy",
+        "phase": "train",
+        "rows": 1788,
+        "seq_len": 512,
+        "tokens_incl_padding": 915456,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1831040
+      },
+      {
+        "shard": "shard-train-0154.npy",
+        "phase": "train",
+        "rows": 1902,
+        "seq_len": 512,
+        "tokens_incl_padding": 973824,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1947776
+      },
+      {
+        "shard": "shard-train-0155.npy",
+        "phase": "train",
+        "rows": 1830,
+        "seq_len": 512,
+        "tokens_incl_padding": 936960,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1874048
+      },
+      {
+        "shard": "shard-train-0156.npy",
+        "phase": "train",
+        "rows": 1847,
+        "seq_len": 512,
+        "tokens_incl_padding": 945664,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1891456
+      },
+      {
+        "shard": "shard-train-0157.npy",
+        "phase": "train",
+        "rows": 1909,
+        "seq_len": 512,
+        "tokens_incl_padding": 977408,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1954944
+      },
+      {
+        "shard": "shard-train-0158.npy",
+        "phase": "train",
+        "rows": 1883,
+        "seq_len": 512,
+        "tokens_incl_padding": 964096,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1928320
+      },
+      {
+        "shard": "shard-train-0159.npy",
+        "phase": "train",
+        "rows": 1863,
+        "seq_len": 512,
+        "tokens_incl_padding": 953856,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1907840
+      },
+      {
+        "shard": "shard-train-0160.npy",
+        "phase": "train",
+        "rows": 1878,
+        "seq_len": 512,
+        "tokens_incl_padding": 961536,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1923200
+      },
+      {
+        "shard": "shard-train-0161.npy",
+        "phase": "train",
+        "rows": 2109,
+        "seq_len": 512,
+        "tokens_incl_padding": 1079808,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2159744
+      },
+      {
+        "shard": "shard-train-0162.npy",
+        "phase": "train",
+        "rows": 2053,
+        "seq_len": 512,
+        "tokens_incl_padding": 1051136,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2102400
+      },
+      {
+        "shard": "shard-train-0163.npy",
+        "phase": "train",
+        "rows": 2041,
+        "seq_len": 512,
+        "tokens_incl_padding": 1044992,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2090112
+      },
+      {
+        "shard": "shard-train-0164.npy",
+        "phase": "train",
+        "rows": 1976,
+        "seq_len": 512,
+        "tokens_incl_padding": 1011712,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2023552
+      },
+      {
+        "shard": "shard-train-0165.npy",
+        "phase": "train",
+        "rows": 1993,
+        "seq_len": 512,
+        "tokens_incl_padding": 1020416,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2040960
+      },
+      {
+        "shard": "shard-train-0166.npy",
+        "phase": "train",
+        "rows": 2083,
+        "seq_len": 512,
+        "tokens_incl_padding": 1066496,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2133120
+      },
+      {
+        "shard": "shard-train-0167.npy",
+        "phase": "train",
+        "rows": 1764,
+        "seq_len": 512,
+        "tokens_incl_padding": 903168,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1806464
+      },
+      {
+        "shard": "shard-train-0168.npy",
+        "phase": "train",
+        "rows": 1796,
+        "seq_len": 512,
+        "tokens_incl_padding": 919552,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1839232
+      },
+      {
+        "shard": "shard-train-0169.npy",
+        "phase": "train",
+        "rows": 1879,
+        "seq_len": 512,
+        "tokens_incl_padding": 962048,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1924224
+      },
+      {
+        "shard": "shard-train-0170.npy",
+        "phase": "train",
+        "rows": 2032,
+        "seq_len": 512,
+        "tokens_incl_padding": 1040384,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2080896
+      },
+      {
+        "shard": "shard-train-0171.npy",
+        "phase": "train",
+        "rows": 2023,
+        "seq_len": 512,
+        "tokens_incl_padding": 1035776,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2071680
+      },
+      {
+        "shard": "shard-train-0172.npy",
+        "phase": "train",
+        "rows": 1778,
+        "seq_len": 512,
+        "tokens_incl_padding": 910336,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1820800
+      },
+      {
+        "shard": "shard-train-0173.npy",
+        "phase": "train",
+        "rows": 1847,
+        "seq_len": 512,
+        "tokens_incl_padding": 945664,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1891456
+      },
+      {
+        "shard": "shard-train-0174.npy",
+        "phase": "train",
+        "rows": 1922,
+        "seq_len": 512,
+        "tokens_incl_padding": 984064,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1968256
+      },
+      {
+        "shard": "shard-train-0175.npy",
+        "phase": "train",
+        "rows": 1946,
+        "seq_len": 512,
+        "tokens_incl_padding": 996352,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1992832
+      },
+      {
+        "shard": "shard-train-0176.npy",
+        "phase": "train",
+        "rows": 1899,
+        "seq_len": 512,
+        "tokens_incl_padding": 972288,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1944704
+      },
+      {
+        "shard": "shard-train-0177.npy",
+        "phase": "train",
+        "rows": 1896,
+        "seq_len": 512,
+        "tokens_incl_padding": 970752,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1941632
+      },
+      {
+        "shard": "shard-train-0178.npy",
+        "phase": "train",
+        "rows": 2001,
+        "seq_len": 512,
+        "tokens_incl_padding": 1024512,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2049152
+      },
+      {
+        "shard": "shard-train-0179.npy",
+        "phase": "train",
+        "rows": 1937,
+        "seq_len": 512,
+        "tokens_incl_padding": 991744,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1983616
+      },
+      {
+        "shard": "shard-train-0180.npy",
+        "phase": "train",
+        "rows": 1968,
+        "seq_len": 512,
+        "tokens_incl_padding": 1007616,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2015360
+      },
+      {
+        "shard": "shard-train-0181.npy",
+        "phase": "train",
+        "rows": 2022,
+        "seq_len": 512,
+        "tokens_incl_padding": 1035264,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2070656
+      },
+      {
+        "shard": "shard-train-0182.npy",
+        "phase": "train",
+        "rows": 1914,
+        "seq_len": 512,
+        "tokens_incl_padding": 979968,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1960064
+      },
+      {
+        "shard": "shard-train-0183.npy",
+        "phase": "train",
+        "rows": 1939,
+        "seq_len": 512,
+        "tokens_incl_padding": 992768,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1985664
+      },
+      {
+        "shard": "shard-train-0184.npy",
+        "phase": "train",
+        "rows": 2073,
+        "seq_len": 512,
+        "tokens_incl_padding": 1061376,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2122880
+      },
+      {
+        "shard": "shard-train-0185.npy",
+        "phase": "train",
+        "rows": 1916,
+        "seq_len": 512,
+        "tokens_incl_padding": 980992,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1962112
+      },
+      {
+        "shard": "shard-train-0186.npy",
+        "phase": "train",
+        "rows": 2182,
+        "seq_len": 512,
+        "tokens_incl_padding": 1117184,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2234496
+      },
+      {
+        "shard": "shard-train-0187.npy",
+        "phase": "train",
+        "rows": 2193,
+        "seq_len": 512,
+        "tokens_incl_padding": 1122816,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2245760
+      },
+      {
+        "shard": "shard-train-0188.npy",
+        "phase": "train",
+        "rows": 2278,
+        "seq_len": 512,
+        "tokens_incl_padding": 1166336,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2332800
+      },
+      {
+        "shard": "shard-train-0189.npy",
+        "phase": "train",
+        "rows": 2116,
+        "seq_len": 512,
+        "tokens_incl_padding": 1083392,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2166912
+      },
+      {
+        "shard": "shard-train-0190.npy",
+        "phase": "train",
+        "rows": 1939,
+        "seq_len": 512,
+        "tokens_incl_padding": 992768,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1985664
+      },
+      {
+        "shard": "shard-train-0191.npy",
+        "phase": "train",
+        "rows": 2063,
+        "seq_len": 512,
+        "tokens_incl_padding": 1056256,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2112640
+      },
+      {
+        "shard": "shard-train-0192.npy",
+        "phase": "train",
+        "rows": 1872,
+        "seq_len": 512,
+        "tokens_incl_padding": 958464,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1917056
+      },
+      {
+        "shard": "shard-train-0193.npy",
+        "phase": "train",
+        "rows": 1866,
+        "seq_len": 512,
+        "tokens_incl_padding": 955392,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1910912
+      },
+      {
+        "shard": "shard-train-0194.npy",
+        "phase": "train",
+        "rows": 1861,
+        "seq_len": 512,
+        "tokens_incl_padding": 952832,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1905792
+      },
+      {
+        "shard": "shard-train-0195.npy",
+        "phase": "train",
+        "rows": 2238,
+        "seq_len": 512,
+        "tokens_incl_padding": 1145856,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2291840
+      },
+      {
+        "shard": "shard-train-0196.npy",
+        "phase": "train",
+        "rows": 1804,
+        "seq_len": 512,
+        "tokens_incl_padding": 923648,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1847424
+      },
+      {
+        "shard": "shard-train-0197.npy",
+        "phase": "train",
+        "rows": 2021,
+        "seq_len": 512,
+        "tokens_incl_padding": 1034752,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2069632
+      },
+      {
+        "shard": "shard-train-0198.npy",
+        "phase": "train",
+        "rows": 1917,
+        "seq_len": 512,
+        "tokens_incl_padding": 981504,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1963136
+      },
+      {
+        "shard": "shard-train-0199.npy",
+        "phase": "train",
+        "rows": 1745,
+        "seq_len": 512,
+        "tokens_incl_padding": 893440,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1787008
+      },
+      {
+        "shard": "shard-train-0200.npy",
+        "phase": "train",
+        "rows": 1844,
+        "seq_len": 512,
+        "tokens_incl_padding": 944128,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1888384
+      },
+      {
+        "shard": "shard-train-0201.npy",
+        "phase": "train",
+        "rows": 1872,
+        "seq_len": 512,
+        "tokens_incl_padding": 958464,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1917056
+      },
+      {
+        "shard": "shard-train-0202.npy",
+        "phase": "train",
+        "rows": 1819,
+        "seq_len": 512,
+        "tokens_incl_padding": 931328,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1862784
+      },
+      {
+        "shard": "shard-train-0203.npy",
+        "phase": "train",
+        "rows": 685,
+        "seq_len": 512,
+        "tokens_incl_padding": 350720,
+        "pad_tokens": 34,
+        "eos_tokens": 433,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 701568
+      },
+      {
+        "shard": "shard-val-0000.npy",
+        "phase": "val",
+        "rows": 1879,
+        "seq_len": 512,
+        "tokens_incl_padding": 962048,
+        "pad_tokens": 0,
+        "eos_tokens": 998,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1924224
+      },
+      {
+        "shard": "shard-val-0001.npy",
+        "phase": "val",
+        "rows": 1861,
+        "seq_len": 512,
+        "tokens_incl_padding": 952832,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1905792
+      },
+      {
+        "shard": "shard-val-0002.npy",
+        "phase": "val",
+        "rows": 1872,
+        "seq_len": 512,
+        "tokens_incl_padding": 958464,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1917056
+      },
+      {
+        "shard": "shard-val-0003.npy",
+        "phase": "val",
+        "rows": 1923,
+        "seq_len": 512,
+        "tokens_incl_padding": 984576,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1969280
+      },
+      {
+        "shard": "shard-val-0004.npy",
+        "phase": "val",
+        "rows": 2029,
+        "seq_len": 512,
+        "tokens_incl_padding": 1038848,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2077824
+      },
+      {
+        "shard": "shard-val-0005.npy",
+        "phase": "val",
+        "rows": 2056,
+        "seq_len": 512,
+        "tokens_incl_padding": 1052672,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2105472
+      },
+      {
+        "shard": "shard-val-0006.npy",
+        "phase": "val",
+        "rows": 2060,
+        "seq_len": 512,
+        "tokens_incl_padding": 1054720,
+        "pad_tokens": 0,
+        "eos_tokens": 1001,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2109568
+      },
+      {
+        "shard": "shard-val-0007.npy",
+        "phase": "val",
+        "rows": 1876,
+        "seq_len": 512,
+        "tokens_incl_padding": 960512,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1921152
+      },
+      {
+        "shard": "shard-val-0008.npy",
+        "phase": "val",
+        "rows": 1925,
+        "seq_len": 512,
+        "tokens_incl_padding": 985600,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 1971328
+      },
+      {
+        "shard": "shard-val-0009.npy",
+        "phase": "val",
+        "rows": 2485,
+        "seq_len": 512,
+        "tokens_incl_padding": 1272320,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2544768
+      },
+      {
+        "shard": "shard-val-0010.npy",
+        "phase": "val",
+        "rows": 2355,
+        "seq_len": 512,
+        "tokens_incl_padding": 1205760,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2411648
+      },
+      {
+        "shard": "shard-val-0011.npy",
+        "phase": "val",
+        "rows": 2485,
+        "seq_len": 512,
+        "tokens_incl_padding": 1272320,
+        "pad_tokens": 0,
+        "eos_tokens": 1000,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2544768
+      },
+      {
+        "shard": "shard-val-0012.npy",
+        "phase": "val",
+        "rows": 2293,
+        "seq_len": 512,
+        "tokens_incl_padding": 1174016,
+        "pad_tokens": 0,
+        "eos_tokens": 999,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2348160
+      },
+      {
+        "shard": "shard-val-0013.npy",
+        "phase": "val",
+        "rows": 2213,
+        "seq_len": 512,
+        "tokens_incl_padding": 1133056,
+        "pad_tokens": 107,
+        "eos_tokens": 956,
+        "duplicate_rows_within_phase": 0,
+        "bytes_on_disk": 2266240
+      }
+    ]
+  },
+  "totals_vs_run_metadata": {
+    "metadata_present": true,
+    "checks": [
+      {
+        "metric": "rows",
+        "measured": 429698,
+        "expected": 429698,
+        "match": true
+      },
+      {
+        "metric": "train_rows",
+        "measured": 400386,
+        "expected": 400386,
+        "match": true
+      },
+      {
+        "metric": "val_rows",
+        "measured": 29312,
+        "expected": 29312,
+        "match": true
+      },
+      {
+        "metric": "tokens_incl_padding",
+        "measured": 220005376,
+        "expected": 220005376,
+        "match": true
+      },
+      {
+        "metric": "pad_tokens",
+        "measured": 141,
+        "expected": 141,
+        "match": true
+      }
+    ],
+    "all_matched": true,
+    "mismatched_metrics": []
+  },
+  "duplicates": {
+    "method": "BLAKE2b-128 over each row's raw token bytes (exact)",
+    "total_rows": 429698,
+    "duplicate_rows_within_phase": {
+      "train": 0,
+      "val": 0
+    },
+    "duplicate_rows_total": 0,
+    "duplicate_row_rate": 0.0,
+    "duplicate_tokens_incl_padding": 0,
+    "train_val_row_level_overlap": 0,
+    "train_val_row_level_overlap_rate_of_val": 0.0
+  },
+  "near_duplicates": {
+    "method": "stride-sampled rows, MinHash over 5-token shingles, 32 permutations",
+    "sampling_stride_by_phase": {
+      "train": 200,
+      "val": 14
+    },
+    "by_phase": {
+      "train": {
+        "sampled_rows": 2000,
+        "sampled_pairs": 1999000,
+        "pairs_at_or_above_threshold": 0,
+        "near_dup_pair_rate": 0.0,
+        "rows_with_near_dup_partner": 0,
+        "rows_with_near_dup_partner_rate": 0.0,
+        "max_estimated_jaccard": 0.0625,
+        "percentiles_estimated_jaccard": {
+          "p50": 0.0,
+          "p90": 0.0,
+          "p99": 0.0,
+          "p99.9": 0.0
+        }
+      },
+      "val": {
+        "sampled_rows": 2000,
+        "sampled_pairs": 1999000,
+        "pairs_at_or_above_threshold": 0,
+        "near_dup_pair_rate": 0.0,
+        "rows_with_near_dup_partner": 0,
+        "rows_with_near_dup_partner_rate": 0.0,
+        "max_estimated_jaccard": 0.125,
+        "percentiles_estimated_jaccard": {
+          "p50": 0.0,
+          "p90": 0.0,
+          "p99": 0.0,
+          "p99.9": 0.0
+        }
+      }
+    }
+  },
+  "contamination": {
+    "row_level": {
+      "method": "exact row-hash intersection between train and val shards",
+      "overlapping_rows": 0,
+      "rate_of_val_rows": 0.0
+    },
+    "shingle_level": {
+      "method": "fraction of a sampled train row's 5-token shingles also present in the sampled val shingles",
+      "train_sample_vs_val": {
+        "query_rows": 2000,
+        "rows_with_any_shared_shingle": 1924,
+        "rows_with_any_shared_shingle_rate": 0.962,
+        "mean_shared_fraction": 0.01207935,
+        "max_shared_fraction": 0.56496063
+      },
+      "control_train_half_vs_other_half": {
+        "query_rows": 1000,
+        "rows_with_any_shared_shingle": 902,
+        "rows_with_any_shared_shingle_rate": 0.902,
+        "mean_shared_fraction": 0.00760861,
+        "max_shared_fraction": 0.06187625
+      }
+    }
+  },
+  "tokens": {
+    "total_tokens": 220005376,
+    "distinct_token_ids": 48935,
+    "vocab_size_histogram": 65536,
+    "entropy_bits_per_token": 11.044148,
+    "perplexity_equivalent": 2111.64,
+    "zipf_loglog_slope_head": -0.9065,
+    "zipf_ranks_fitted": 1000,
+    "top_k": [
+      {
+        "token_id": 261,
+        "count": 8899772,
+        "share": 0.04045252
+      },
+      {
+        "token_id": 44,
+        "count": 8698085,
+        "share": 0.03953578
+      },
+      {
+        "token_id": 46,
+        "count": 8373558,
+        "share": 0.0380607
+      },
+      {
+        "token_id": 278,
+        "count": 5534026,
+        "share": 0.02515405
+      },
+      {
+        "token_id": 287,
+        "count": 4889845,
+        "share": 0.02222603
+      },
+      {
+        "token_id": 10,
+        "count": 4425678,
+        "share": 0.02011623
+      },
+      {
+        "token_id": 289,
+        "count": 4352397,
+        "share": 0.01978314
+      },
+      {
+        "token_id": 257,
+        "count": 3238417,
+        "share": 0.01471972
+      },
+      {
+        "token_id": 282,
+        "count": 3089569,
+        "share": 0.01404315
+      },
+      {
+        "token_id": 45,
+        "count": 2288400,
+        "share": 0.01040156
+      },
+      {
+        "token_id": 309,
+        "count": 2145631,
+        "share": 0.00975263
+      },
+      {
+        "token_id": 331,
+        "count": 1656265,
+        "share": 0.00752829
+      },
+      {
+        "token_id": 327,
+        "count": 1431378,
+        "share": 0.0065061
+      },
+      {
+        "token_id": 350,
+        "count": 1146366,
+        "share": 0.00521063
+      },
+      {
+        "token_id": 352,
+        "count": 1082170,
+        "share": 0.00491883
+      },
+      {
+        "token_id": 343,
+        "count": 1078014,
+        "share": 0.00489994
+      },
+      {
+        "token_id": 353,
+        "count": 1077007,
+        "share": 0.00489537
+      },
+      {
+        "token_id": 330,
+        "count": 1001068,
+        "share": 0.0045502
+      },
+      {
+        "token_id": 308,
+        "count": 931867,
+        "share": 0.00423566
+      },
+      {
+        "token_id": 354,
+        "count": 888864,
+        "share": 0.00404019
+      }
+    ],
+    "special_token_counts": {
+      "49149": 217386,
+      "49150": 141
+    }
+  },
+  "treatment_arm_verdict": {
+    "target_stage_a_tokens": 500000000,
+    "max_passes_allowed": 2.0,
+    "arithmetic": {
+      "tokens_incl_padding": 220005376,
+      "minus_pad_tokens": -141,
+      "minus_duplicate_row_tokens": 0,
+      "unique_tokens_estimate": 220005235
+    },
+    "passes_needed": 2.2727,
+    "feasible_at_max_passes": false,
+    "verdict": "NOT FEASIBLE: 220,005,235 unique tokens need 2.27 passes for 500,000,000 tokens (> 2)"
+  },
+  "notes": [
+    "The frozen notebook streams c4/en and does not read this asset; the verdict below concerns a hypothetical Stage-A leg backed by this corpus.",
+    "Duplicate detection is exact at ROW granularity; a duplicated document that straddles row boundaries is not fully counted, so the unique-token estimate is an upper bound.",
+    "Near-duplicate and shingle-level contamination numbers are estimates from a deterministic sample; exact duplicate rows and token frequencies cover every row in the corpus."
+  ]
+}

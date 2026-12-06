@@ -1,0 +1,371 @@
+{
+  "schema_version": 1,
+  "experiment": "preselect-proto-cpu",
+  "timestamp_utc": "2026-12-05T06:46:48Z",
+  "status": "ok",
+  "provenance": {
+    "host_python": "3.12.3",
+    "platform": "Linux-6.12.75+-x86_64-with-glibc2.39",
+    "cpu_count": 2,
+    "git_commit": "57c2c585ed1fff0d2d883a5e5d0381bd7f9d966f",
+    "peak_rss_mib": 204.8,
+    "workers": 1,
+    "implementation": "pure Python (stdlib only)"
+  },
+  "config": {
+    "seed": 0,
+    "pool_size": 2000,
+    "val_frac": 0.15,
+    "ref_frac": 0.4,
+    "stage1_frac": 0.1,
+    "label_frac": 0.2,
+    "select_frac": 0.3,
+    "scorer_val_frac": 0.1,
+    "alpha": 1.0,
+    "dim": 32,
+    "lr0": 0.3,
+    "epochs": 10,
+    "char_ngrams": false,
+    "allow_network": true,
+    "pool_source": null
+  },
+  "pool": {
+    "source": {
+      "pool_source": "c4/en (datasets-server rows API)",
+      "forced": false,
+      "attempts": [
+        {
+          "rung": "c4/en (datasets-server rows API)",
+          "ok": true,
+          "reason": null,
+          "docs": 2000
+        }
+      ]
+    },
+    "n_docs": 2000,
+    "n_chars": 4450078,
+    "n_words": 765099,
+    "mean_chars_per_doc": 2225.0,
+    "provenance_sample": [
+      {
+        "id": "817d25ec0005bddc",
+        "source": "allenai/c4:en:train",
+        "n_chars": 747,
+        "sha256": "817d25ec0005bddc46001d4d492a74ea5fe3afa6e8bd91d9f8a0a576fc5d2c9e",
+        "offset": 0,
+        "url": "https://klyq.com/beginners-bbq-class-taking-place-in-missoula/"
+      },
+      {
+        "id": "26ce48a649884531",
+        "source": "allenai/c4:en:train",
+        "n_chars": 1628,
+        "sha256": "26ce48a6498845317e7a2699a738a61efd267eec1429e27df7fb5463fe2df84c",
+        "offset": 1,
+        "url": "https://forums.macrumors.com/threads/restore-from-larger-disk-to-smaller-disk.1311329/"
+      },
+      {
+        "id": "400d5dc2ca92f77b",
+        "source": "allenai/c4:en:train",
+        "n_chars": 183,
+        "sha256": "400d5dc2ca92f77b2a9ba09d6206f918a32b6b0b0cf1bb680fee1a3480905452",
+        "offset": 2,
+        "url": "https://awishcometrue.com/Catalogs/Clearance/Tweens/V1960-Find-A-Way"
+      },
+      {
+        "id": "f6803e68e694bddc",
+        "source": "allenai/c4:en:train",
+        "n_chars": 957,
+        "sha256": "f6803e68e694bddcb20fa8ca5b347a653e644f58982837c00ffc6b06d8196a4a",
+        "offset": 3,
+        "url": "https://www.blackhatworld.com/seo/how-many-backlinks-per-day-for-new-site.258615/"
+      },
+      {
+        "id": "f380fe0e3b3f579e",
+        "source": "allenai/c4:en:train",
+        "n_chars": 1013,
+        "sha256": "f380fe0e3b3f579ee4e1550201efd7ab3f3994b4f097a18061c93bdc2e05f8ce",
+        "offset": 4,
+        "url": "http://bond.dpsk12.org/category/news/"
+      }
+    ]
+  },
+  "splits": {
+    "n_val": 300,
+    "n_main": 1700,
+    "n_ref": 680,
+    "n_label_pool": 1020,
+    "n_selected": 510,
+    "n_random_arm": 510
+  },
+  "signal": {
+    "kind": "bigram-LM surrogate \u0394 (tonight-only; NOT a transformer signal)",
+    "alpha": 1.0,
+    "ref_stage1_docs": 68,
+    "ref_stage2_docs": 680,
+    "stage1_frac": 0.1,
+    "label_frac": 0.2,
+    "n_positives": 204,
+    "n_negatives": 204,
+    "n_pool_with_delta": 1020,
+    "delta_stats": {
+      "min": -0.652915,
+      "max": 3.987937,
+      "mean": 1.162957,
+      "median": 1.179426
+    },
+    "early_lm": {
+      "alpha": 1.0,
+      "documents": 68,
+      "tokens": 29775,
+      "unique_unigrams": 5308,
+      "unique_bigrams": 21392
+    },
+    "late_lm": {
+      "alpha": 1.0,
+      "documents": 680,
+      "tokens": 267842,
+      "unique_unigrams": 21590,
+      "unique_bigrams": 149395
+    }
+  },
+  "scorer": {
+    "dim": 32,
+    "lr0": 0.3,
+    "epochs": 10,
+    "seed": 0,
+    "min_train_words": 10,
+    "char_ngrams": false,
+    "buckets": 262144,
+    "embedding_init": "U(-1/d, 1/d) per row, filled lazily on first touch from random.Random((seed << 32) ^ bucket)",
+    "short_docs_excluded": 1,
+    "short_docs_scored": 3,
+    "updates": 3660,
+    "lr_final": 8.2e-05,
+    "scorer_val_docs": 41,
+    "scorer_train_docs": 366,
+    "val_rank_agreement_auc": 0.8269,
+    "platt": {
+      "a": 0.936114,
+      "b": 0.847156,
+      "iterations": 400,
+      "lr": 0.05,
+      "used_for_selection": false
+    },
+    "diagnostics": {
+      "score_deciles": [
+        {
+          "decile": 1,
+          "n": 200,
+          "mean_score": -0.103441,
+          "mean_delta_nats": 0.516392,
+          "mean_chars": 904.3
+        },
+        {
+          "decile": 2,
+          "n": 200,
+          "mean_score": -0.099377,
+          "mean_delta_nats": 0.874439,
+          "mean_chars": 1581.5
+        },
+        {
+          "decile": 3,
+          "n": 200,
+          "mean_score": -0.098049,
+          "mean_delta_nats": 1.089165,
+          "mean_chars": 1717.5
+        },
+        {
+          "decile": 4,
+          "n": 200,
+          "mean_score": -0.09716,
+          "mean_delta_nats": 1.126698,
+          "mean_chars": 2462.5
+        },
+        {
+          "decile": 5,
+          "n": 200,
+          "mean_score": -0.096385,
+          "mean_delta_nats": 1.139602,
+          "mean_chars": 2425.0
+        },
+        {
+          "decile": 6,
+          "n": 200,
+          "mean_score": -0.095673,
+          "mean_delta_nats": 1.320356,
+          "mean_chars": 2411.4
+        },
+        {
+          "decile": 7,
+          "n": 200,
+          "mean_score": -0.094919,
+          "mean_delta_nats": 1.255224,
+          "mean_chars": 2823.2
+        },
+        {
+          "decile": 8,
+          "n": 200,
+          "mean_score": -0.094122,
+          "mean_delta_nats": 1.341129,
+          "mean_chars": 2842.2
+        },
+        {
+          "decile": 9,
+          "n": 200,
+          "mean_score": -0.093165,
+          "mean_delta_nats": 1.403374,
+          "mean_chars": 3376.0
+        },
+        {
+          "decile": 10,
+          "n": 200,
+          "mean_score": -0.090948,
+          "mean_delta_nats": 1.516035,
+          "mean_chars": 1706.8
+        }
+      ],
+      "score_vs_length_spearman": 0.23,
+      "red_flag_threshold": "|spearman| > 0.5 means the scorer is mostly measuring length, not content \u2014 treat any selection as invalid"
+    }
+  },
+  "selection": {
+    "quantile": 0.3,
+    "n_selected": 510,
+    "n_main": 1700,
+    "selected_score_mean": -0.092816,
+    "main_score_mean": -0.096359,
+    "selected_delta_mean": 1.415535,
+    "random_delta_mean": 1.171331
+  },
+  "stages": {
+    "fetch": {
+      "count": 2000,
+      "cpu_s": 3.8417,
+      "cpu_s_per_1m_chars": 0.8633,
+      "cpu_s_per_1m_tokens": 3.8224
+    },
+    "hash_features": {
+      "count": 2000,
+      "cpu_s": 2.8307,
+      "cpu_s_per_1m_chars": 0.6361,
+      "cpu_s_per_1m_tokens": 2.8165
+    },
+    "ref_stage1": {
+      "count": 68,
+      "cpu_s": 0.0153,
+      "cpu_s_per_1m_chars": 0.0034,
+      "cpu_s_per_1m_tokens": 0.0152
+    },
+    "ref_stage2": {
+      "count": 680,
+      "cpu_s": 0.141,
+      "cpu_s_per_1m_chars": 0.0317,
+      "cpu_s_per_1m_tokens": 0.1403
+    },
+    "delta_label": {
+      "count": 1020,
+      "cpu_s": 0.5367,
+      "cpu_s_per_1m_chars": 0.1206,
+      "cpu_s_per_1m_tokens": 0.534
+    },
+    "scorer_train": {
+      "count": 366,
+      "cpu_s": 7.9674,
+      "cpu_s_per_1m_chars": 1.7904,
+      "cpu_s_per_1m_tokens": 7.9273
+    },
+    "score_pool": {
+      "count": 2000,
+      "cpu_s": 4.1405,
+      "cpu_s_per_1m_chars": 0.9304,
+      "cpu_s_per_1m_tokens": 4.1197
+    },
+    "select": {
+      "count": 1700,
+      "cpu_s": 0.0279,
+      "cpu_s_per_1m_chars": 0.0063,
+      "cpu_s_per_1m_tokens": 0.0278
+    },
+    "ab_harness": {
+      "count": 1020,
+      "cpu_s": 0.4649,
+      "cpu_s_per_1m_chars": 0.1045,
+      "cpu_s_per_1m_tokens": 0.4626
+    }
+  },
+  "budget": {
+    "cpu_s_total": 19.9661,
+    "cpu_s_per_1m_chars": 4.4867,
+    "cpu_s_per_1m_tokens": 19.8657,
+    "chars_per_token": {
+      "measured": true,
+      "chars_per_token": 4.4277,
+      "source": "assets/tokenizers/talos_1b_49k.json (torch-free BPE encode)",
+      "n_chars": 404395,
+      "n_tokens": 91334
+    },
+    "scorer_train_cpu_s": 7.9674,
+    "pool_scan_cpu_s": 4.1405,
+    "fetch_cpu_s": 3.8417,
+    "extrapolation": "linear, single worker, wall \u2248 CPU-s; a 10x larger pool is \u224810x the measured CPU-seconds. No GPU number is implied."
+  },
+  "bottom_line": {
+    "selected_minus_random_mean_delta_nats": 0.244205,
+    "unique_bigram_ratio_selected": 0.526351,
+    "unique_bigram_ratio_random": 0.586489,
+    "harness_delta_nll_nats": -0.036298,
+    "harness_circular": true,
+    "harness_label": "harness-correctness check, not evidence: the same bigram-LM family defines the labels and scores the arms",
+    "not_measured": [
+      "no transformer was trained or evaluated",
+      "no downstream-loss delta was computed",
+      "no GPU timing exists for this pipeline"
+    ]
+  },
+  "ab_harness": {
+    "circular_by_construction": true,
+    "label": "harness-correctness check, not evidence: the same bigram-LM family defines the labels and scores the arms",
+    "token_budget": 201756,
+    "val_tokens": 106687,
+    "selected_mean_nll_nats": 9.022501,
+    "random_mean_nll_nats": 9.058799,
+    "selected_minus_random_nll_nats": -0.036298,
+    "unique_bigram_ratio_selected": 0.526351,
+    "unique_bigram_ratio_random": 0.586489
+  },
+  "claims": {
+    "forbidden_phrases": [
+      "high-quality",
+      "high quality",
+      "better quality",
+      "improves quality",
+      "quality improvement",
+      "token efficiency",
+      "token-efficient",
+      "outperforms",
+      "beats random",
+      "gpu throughput",
+      "gpu forecast",
+      "faster on gpu",
+      "correlates with transformer",
+      "replicates the paper",
+      "state-of-the-art",
+      "proves that"
+    ],
+    "not_claimed": [
+      "No Argo-1B claim of any kind: this prototype never builds, trains or evaluates a transformer, and no Argo checkpoint exists.",
+      "No text-quality judgement: the target is a bigram-LM surrogate score (\u0394), not a human or model judgement of text.",
+      "No token-efficiency claim and no perplexity-as-quality claim: the equal-budget harness number is a circular plumbing check.",
+      "No claim that the bigram \u0394 ranks documents the way a transformer's \u0394loss would \u2014 that correlation is unmeasured here.",
+      "No GPU throughput forecast: every timing is single-worker CPU wall-clock on this host, for a pure-Python implementation.",
+      "The source paper's 30B-vs-300B scale comparison is NOT replicated. A real replication needs a transformer \u0394loss signal, that scale of compute, and PDF-verified constants; none of the three is available here."
+    ],
+    "what_a_real_replication_needs": [
+      "a transformer \u0394loss signal (not a bigram surrogate)",
+      "the paper's scale (its 30B-vs-300B comparison is not replicated here)",
+      "constants re-derived from the PDF rather than remembered"
+    ],
+    "forbidden_present": []
+  },
+  "wall_s": 20.656
+}
