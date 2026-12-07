@@ -960,3 +960,43 @@ class OptimizedTieredKVCache(DiskTieredKVCache):
                 m = self._blocks_completed[layer]
                 if m:
                     self._prefetcher.request(layer, m)
+
+
+# ---------------------------------------------------------------------------
+# Study conditions (shared by the tests and tools/ddm_tier_opt_experiment.py)
+# ---------------------------------------------------------------------------
+HOT_BUDGET_BYTES = 16_384  # one 64-token K+V record at the tiny geometry: the hot tier may hold one block
+REMAINING_STEPS = 129  # prefill step + 128 decode steps
+
+CONDITION_FLAGS: Dict[str, Dict[str, Any]] = {
+    "T1_prefetch": {"prefetch_depth": 2},
+    "T2_residency": {"residency": True, "hot_budget_bytes": HOT_BUDGET_BYTES},
+    "T3_batched_io": {"batched_io": True},
+    "T4_async_workers": {"async_workers": True},
+    "T5_cost_aware": {
+        "cost_aware": True,
+        "hot_budget_bytes": HOT_BUDGET_BYTES,
+        "transfer_cost": 1.0,
+        "remaining_steps": REMAINING_STEPS,
+    },
+    # All five flags on. When both residency and cost_aware are set, cost_aware owns placement.
+    "TALL": {
+        "prefetch_depth": 2,
+        "residency": True,
+        "cost_aware": True,
+        "hot_budget_bytes": HOT_BUDGET_BYTES,
+        "batched_io": True,
+        "async_workers": True,
+        "transfer_cost": 1.0,
+        "remaining_steps": REMAINING_STEPS,
+    },
+}
+
+
+def build_cache(model: Any, condition: str) -> DiskTieredKVCache:
+    """``T0`` is the original :class:`DiskTieredKVCache`; the others are optimized caches with their flags."""
+    if condition == "T0":
+        return DiskTieredKVCache.for_model(model, block_size=64, sync=True)
+    if condition not in CONDITION_FLAGS:
+        raise ValueError(f"unknown tier condition {condition!r}")
+    return OptimizedTieredKVCache.for_model_optimized(model, block_size=64, sync=True, **CONDITION_FLAGS[condition])
