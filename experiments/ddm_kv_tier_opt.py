@@ -318,6 +318,9 @@ class _Prefetcher:
                     memoryview(entry.buf)[: entry.m * cache._record_bytes],
                     cache._block_offset(entry.layer, 0),
                 )
+                with cache.ledger.lock:  # count the prefix read at the syscall, consumed or not
+                    cache.ledger.bytes_read_total += entry.m * cache._record_bytes
+                    cache.ledger.blocks_read += entry.m
             except BaseException as exc:  # surfaced on take()
                 entry.error = exc
             finally:
