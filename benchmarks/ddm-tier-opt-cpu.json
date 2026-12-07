@@ -1,0 +1,1230 @@
+{
+  "schema_version": 1,
+  "experiment_name": "talos-tiny-ddm-kv-tier-opt",
+  "run_kind": "full",
+  "reduced_repeats": false,
+  "environment": {
+    "torch": "2.15.0+cpu",
+    "torch_num_threads": 2,
+    "python": "3.12.3",
+    "os": "Linux 6.12.75+",
+    "cpu_model": "Intel(R) Xeon(R) Processor @ 2.90GHz",
+    "git": {
+      "commit": "e7d3dcc0bcfd2bece27ee7bc4d1b2b1a706486f1",
+      "branch": "ddm/tier-optimizations"
+    },
+    "cold_store_directory": "/tmp",
+    "cpu_affinity": [
+      0,
+      1
+    ],
+    "scheduler_policy": "SCHED_OTHER",
+    "cold_store_free_bytes": 849031168
+  },
+  "config": {
+    "preset": "configs.presets.tiny_config().derive()",
+    "parameters": 254272,
+    "batch": 1,
+    "dtype": "float32",
+    "device": "cpu",
+    "prompt_tokens": 384,
+    "decode_tokens": 128,
+    "block_size": 64,
+    "decode_policy": "greedy",
+    "cpu_threads": 2,
+    "warmup_per_condition": 2,
+    "repeats": 15,
+    "conditions": [
+      "R",
+      "T0",
+      "T1_prefetch",
+      "T2_residency",
+      "T3_batched_io",
+      "T4_async_workers",
+      "T5_cost_aware",
+      "TALL"
+    ],
+    "hot_budget_bytes": 16384,
+    "remaining_steps": 129,
+    "logit_atol": 0.0001,
+    "loss_delta_atol": 1e-05,
+    "train_final_loss": null,
+    "train_stats": {
+      "steps": 100,
+      "batch": 4,
+      "seq_len": 64,
+      "lr": 0.001,
+      "loss_initial": 6.9411,
+      "loss_final_batch": 3.2361,
+      "train_tokens": 25200,
+      "train_seconds": 0.842,
+      "train_tokens_per_sec": 29914.5
+    },
+    "model_parameter_bytes": 1017088
+  },
+  "conditions": {
+    "R": {
+      "condition": "R",
+      "flags": {
+        "resident": true
+      },
+      "pair_count": 0,
+      "per_repeat_ratio_t_over_r": [],
+      "median_ratio_t_over_r": {
+        "point": 1.0,
+        "bootstrap_samples": 0,
+        "ci95_lower": 1.0,
+        "ci95_upper": 1.0
+      },
+      "tokens_per_sec": {
+        "resident": {
+          "n": 105,
+          "mean": 3403.6679,
+          "p50": 3439.1051,
+          "p95": 3476.2169,
+          "min": 2435.91,
+          "max": 3488.418
+        },
+        "condition": {
+          "n": 105,
+          "mean": 3403.6679,
+          "p50": 3439.1051,
+          "p95": 3476.2169,
+          "min": 2435.91,
+          "max": 3488.418
+        }
+      },
+      "quality": {
+        "prefill_logits": {
+          "max_abs_diff": 0.0,
+          "positions": 1,
+          "greedy_agreement_count": 1
+        },
+        "decode_step_logits": {
+          "max_abs_diff": 0.0,
+          "positions": 128,
+          "greedy_agreement_count": 128
+        },
+        "continuation_match": true,
+        "loss_delta_max_abs": 0.0,
+        "quality_ok": true
+      },
+      "memory_ledger": {
+        "resident_persistent_kv_bytes": 262152,
+        "persistent_kv_ram_peak_bytes": 262152,
+        "persistent_kv_reduction_pct": 0.0,
+        "transient_kv_staging_peak_bytes": 0,
+        "hot_tier": null,
+        "file_payload_peak_bytes": 0,
+        "bytes_read_total": 0,
+        "bytes_written_total": 0,
+        "syscalls": {}
+      }
+    },
+    "T0": {
+      "condition": "T0",
+      "flags": {
+        "original_tiered_cache": true
+      },
+      "pair_count": 15,
+      "per_repeat_ratio_t_over_r": [
+        0.8307,
+        0.8391,
+        0.8331,
+        0.5723,
+        0.8943,
+        0.8173,
+        0.818,
+        0.8342,
+        0.8212,
+        0.827,
+        0.8235,
+        0.8957,
+        0.8321,
+        0.8454,
+        0.8272
+      ],
+      "median_ratio_t_over_r": {
+        "point": 0.8307,
+        "bootstrap_samples": 10000,
+        "ci95_lower": 0.8212,
+        "ci95_upper": 0.8391
+      },
+      "tokens_per_sec": {
+        "resident": {
+          "n": 15,
+          "mean": 3405.0954,
+          "p50": 3433.4422,
+          "p95": 3476.755,
+          "min": 3166.8764,
+          "max": 3479.1546
+        },
+        "condition": {
+          "n": 15,
+          "mean": 2792.4214,
+          "p50": 2845.1869,
+          "p95": 2880.5732,
+          "min": 1954.8403,
+          "max": 2888.1324
+        }
+      },
+      "quality": {
+        "prefill_logits": {
+          "positions": 384,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "cosine_similarity": 1.0,
+          "greedy_agreement_count": 384
+        },
+        "decode_step_logits": {
+          "positions": 128,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "cosine_similarity": 1.0,
+          "greedy_agreement_count": 128
+        },
+        "continuation_match": true,
+        "loss_delta_max_abs": 0.0,
+        "quality_ok": true
+      },
+      "memory_ledger": {
+        "resident_persistent_kv_bytes": 262152,
+        "persistent_kv_ram_peak_bytes": 32256,
+        "persistent_kv_reduction_pct": 87.7,
+        "transient_kv_staging_peak_bytes": 131072,
+        "hot_tier": null,
+        "file_payload_peak_bytes": 262144,
+        "bytes_read_total": 27328512,
+        "bytes_written_total": 262144,
+        "syscalls": {
+          "pread_per_block": 1668,
+          "pwrite_per_block": 16,
+          "fdatasync": 16,
+          "fadvise_dontneed": 16,
+          "derived_from_parent_counters": true
+        }
+      },
+      "pair_orders": [
+        [
+          "R",
+          "T0"
+        ],
+        [
+          "T0",
+          "R"
+        ],
+        [
+          "R",
+          "T0"
+        ],
+        [
+          "T0",
+          "R"
+        ],
+        [
+          "R",
+          "T0"
+        ],
+        [
+          "T0",
+          "R"
+        ],
+        [
+          "R",
+          "T0"
+        ],
+        [
+          "T0",
+          "R"
+        ],
+        [
+          "R",
+          "T0"
+        ],
+        [
+          "T0",
+          "R"
+        ],
+        [
+          "R",
+          "T0"
+        ],
+        [
+          "T0",
+          "R"
+        ],
+        [
+          "R",
+          "T0"
+        ],
+        [
+          "T0",
+          "R"
+        ],
+        [
+          "R",
+          "T0"
+        ]
+      ]
+    },
+    "T1_prefetch": {
+      "condition": "T1_prefetch",
+      "flags": {
+        "prefetch_depth": 2
+      },
+      "pair_count": 15,
+      "per_repeat_ratio_t_over_r": [
+        0.7285,
+        1.0308,
+        0.7339,
+        0.7315,
+        0.7272,
+        0.7356,
+        0.7444,
+        0.7381,
+        0.7267,
+        0.7281,
+        0.7271,
+        0.7356,
+        0.7441,
+        0.7602,
+        0.5495
+      ],
+      "median_ratio_t_over_r": {
+        "point": 0.7339,
+        "bootstrap_samples": 10000,
+        "ci95_lower": 0.7281,
+        "ci95_upper": 0.7441
+      },
+      "tokens_per_sec": {
+        "resident": {
+          "n": 15,
+          "mean": 3372.726,
+          "p50": 3448.108,
+          "p95": 3466.3824,
+          "min": 2461.378,
+          "max": 3467.7693
+        },
+        "condition": {
+          "n": 15,
+          "mean": 2485.8094,
+          "p50": 2521.7671,
+          "p95": 2545.3752,
+          "min": 1899.4006,
+          "max": 2558.4521
+        }
+      },
+      "quality": {
+        "prefill_logits": {
+          "positions": 384,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "cosine_similarity": 1.0,
+          "greedy_agreement_count": 384
+        },
+        "decode_step_logits": {
+          "positions": 128,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "cosine_similarity": 1.0,
+          "greedy_agreement_count": 128
+        },
+        "continuation_match": true,
+        "loss_delta_max_abs": 0.0,
+        "quality_ok": true
+      },
+      "memory_ledger": {
+        "resident_persistent_kv_bytes": 262152,
+        "persistent_kv_ram_peak_bytes": 32256,
+        "persistent_kv_reduction_pct": 87.7,
+        "transient_kv_staging_peak_bytes": 131072,
+        "hot_tier": {
+          "bytes_current": 0,
+          "bytes_peak": 0,
+          "promotions": 0,
+          "demotions": 0,
+          "hit_blocks": 0
+        },
+        "file_payload_peak_bytes": 262144,
+        "bytes_read_total": 27590656,
+        "bytes_written_total": 262144,
+        "syscalls": {
+          "pread": 4,
+          "preadv": 258,
+          "pwrite": 16,
+          "pwritev": 0,
+          "fdatasync": 16,
+          "fadvise": 16,
+          "derived_from_parent_counters": false
+        }
+      },
+      "pair_orders": [
+        [
+          "R",
+          "T1_prefetch"
+        ],
+        [
+          "T1_prefetch",
+          "R"
+        ],
+        [
+          "R",
+          "T1_prefetch"
+        ],
+        [
+          "T1_prefetch",
+          "R"
+        ],
+        [
+          "R",
+          "T1_prefetch"
+        ],
+        [
+          "T1_prefetch",
+          "R"
+        ],
+        [
+          "R",
+          "T1_prefetch"
+        ],
+        [
+          "T1_prefetch",
+          "R"
+        ],
+        [
+          "R",
+          "T1_prefetch"
+        ],
+        [
+          "T1_prefetch",
+          "R"
+        ],
+        [
+          "R",
+          "T1_prefetch"
+        ],
+        [
+          "T1_prefetch",
+          "R"
+        ],
+        [
+          "R",
+          "T1_prefetch"
+        ],
+        [
+          "T1_prefetch",
+          "R"
+        ],
+        [
+          "R",
+          "T1_prefetch"
+        ]
+      ]
+    },
+    "T2_residency": {
+      "condition": "T2_residency",
+      "flags": {
+        "residency": true,
+        "hot_budget_bytes": 16384
+      },
+      "pair_count": 15,
+      "per_repeat_ratio_t_over_r": [
+        0.7409,
+        0.7235,
+        0.7329,
+        0.7304,
+        0.7264,
+        0.7343,
+        0.7078,
+        0.7207,
+        0.7227,
+        0.7316,
+        0.725,
+        0.7222,
+        0.734,
+        0.7282,
+        0.7114
+      ],
+      "median_ratio_t_over_r": {
+        "point": 0.7264,
+        "bootstrap_samples": 10000,
+        "ci95_lower": 0.7222,
+        "ci95_upper": 0.7329
+      },
+      "tokens_per_sec": {
+        "resident": {
+          "n": 15,
+          "mean": 3408.9537,
+          "p50": 3420.0094,
+          "p95": 3471.3662,
+          "min": 3297.9926,
+          "max": 3471.6797
+        },
+        "condition": {
+          "n": 15,
+          "mean": 2475.3917,
+          "p50": 2471.5012,
+          "p95": 2541.1483,
+          "min": 2334.2029,
+          "max": 2544.0246
+        }
+      },
+      "quality": {
+        "prefill_logits": {
+          "positions": 384,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "cosine_similarity": 1.0,
+          "greedy_agreement_count": 384
+        },
+        "decode_step_logits": {
+          "positions": 128,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "cosine_similarity": 1.0,
+          "greedy_agreement_count": 128
+        },
+        "continuation_match": true,
+        "loss_delta_max_abs": 0.0,
+        "quality_ok": true
+      },
+      "memory_ledger": {
+        "resident_persistent_kv_bytes": 262152,
+        "persistent_kv_ram_peak_bytes": 48640,
+        "persistent_kv_reduction_pct": 81.45,
+        "transient_kv_staging_peak_bytes": 131072,
+        "hot_tier": {
+          "bytes_current": 16384,
+          "bytes_peak": 16384,
+          "promotions": 1,
+          "demotions": 0,
+          "hit_blocks": 126
+        },
+        "file_payload_peak_bytes": 262144,
+        "bytes_read_total": 25264128,
+        "bytes_written_total": 262144,
+        "syscalls": {
+          "pread": 1542,
+          "preadv": 0,
+          "pwrite": 16,
+          "pwritev": 0,
+          "fdatasync": 16,
+          "fadvise": 16,
+          "derived_from_parent_counters": false
+        }
+      },
+      "pair_orders": [
+        [
+          "R",
+          "T2_residency"
+        ],
+        [
+          "T2_residency",
+          "R"
+        ],
+        [
+          "R",
+          "T2_residency"
+        ],
+        [
+          "T2_residency",
+          "R"
+        ],
+        [
+          "R",
+          "T2_residency"
+        ],
+        [
+          "T2_residency",
+          "R"
+        ],
+        [
+          "R",
+          "T2_residency"
+        ],
+        [
+          "T2_residency",
+          "R"
+        ],
+        [
+          "R",
+          "T2_residency"
+        ],
+        [
+          "T2_residency",
+          "R"
+        ],
+        [
+          "R",
+          "T2_residency"
+        ],
+        [
+          "T2_residency",
+          "R"
+        ],
+        [
+          "R",
+          "T2_residency"
+        ],
+        [
+          "T2_residency",
+          "R"
+        ],
+        [
+          "R",
+          "T2_residency"
+        ]
+      ]
+    },
+    "T3_batched_io": {
+      "condition": "T3_batched_io",
+      "flags": {
+        "batched_io": true
+      },
+      "pair_count": 15,
+      "per_repeat_ratio_t_over_r": [
+        0.7932,
+        0.7446,
+        0.7755,
+        0.7583,
+        0.7702,
+        0.794,
+        0.7627,
+        0.7691,
+        0.7718,
+        0.7641,
+        0.7712,
+        0.7584,
+        0.77,
+        0.7583,
+        0.7717
+      ],
+      "median_ratio_t_over_r": {
+        "point": 0.77,
+        "bootstrap_samples": 10000,
+        "ci95_lower": 0.7584,
+        "ci95_upper": 0.7718
+      },
+      "tokens_per_sec": {
+        "resident": {
+          "n": 15,
+          "mean": 3388.315,
+          "p50": 3439.1051,
+          "p95": 3473.0958,
+          "min": 2902.8893,
+          "max": 3483.456
+        },
+        "condition": {
+          "n": 15,
+          "mean": 2603.8185,
+          "p50": 2626.3335,
+          "p95": 2661.5978,
+          "min": 2304.7703,
+          "max": 2673.5854
+        }
+      },
+      "quality": {
+        "prefill_logits": {
+          "positions": 384,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "cosine_similarity": 1.0,
+          "greedy_agreement_count": 384
+        },
+        "decode_step_logits": {
+          "positions": 128,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "cosine_similarity": 1.0,
+          "greedy_agreement_count": 128
+        },
+        "continuation_match": true,
+        "loss_delta_max_abs": 0.0,
+        "quality_ok": true
+      },
+      "memory_ledger": {
+        "resident_persistent_kv_bytes": 262152,
+        "persistent_kv_ram_peak_bytes": 32256,
+        "persistent_kv_reduction_pct": 87.7,
+        "transient_kv_staging_peak_bytes": 131072,
+        "hot_tier": {
+          "bytes_current": 0,
+          "bytes_peak": 0,
+          "promotions": 0,
+          "demotions": 0,
+          "hit_blocks": 0
+        },
+        "file_payload_peak_bytes": 262144,
+        "bytes_read_total": 27262976,
+        "bytes_written_total": 262144,
+        "syscalls": {
+          "pread": 0,
+          "preadv": 256,
+          "pwrite": 0,
+          "pwritev": 6,
+          "fdatasync": 3,
+          "fadvise": 3,
+          "derived_from_parent_counters": false
+        }
+      },
+      "pair_orders": [
+        [
+          "R",
+          "T3_batched_io"
+        ],
+        [
+          "T3_batched_io",
+          "R"
+        ],
+        [
+          "R",
+          "T3_batched_io"
+        ],
+        [
+          "T3_batched_io",
+          "R"
+        ],
+        [
+          "R",
+          "T3_batched_io"
+        ],
+        [
+          "T3_batched_io",
+          "R"
+        ],
+        [
+          "R",
+          "T3_batched_io"
+        ],
+        [
+          "T3_batched_io",
+          "R"
+        ],
+        [
+          "R",
+          "T3_batched_io"
+        ],
+        [
+          "T3_batched_io",
+          "R"
+        ],
+        [
+          "R",
+          "T3_batched_io"
+        ],
+        [
+          "T3_batched_io",
+          "R"
+        ],
+        [
+          "R",
+          "T3_batched_io"
+        ],
+        [
+          "T3_batched_io",
+          "R"
+        ],
+        [
+          "R",
+          "T3_batched_io"
+        ]
+      ]
+    },
+    "T4_async_workers": {
+      "condition": "T4_async_workers",
+      "flags": {
+        "async_workers": true
+      },
+      "pair_count": 15,
+      "per_repeat_ratio_t_over_r": [
+        0.7418,
+        0.7457,
+        0.7506,
+        0.5594,
+        0.7468,
+        0.7489,
+        0.7465,
+        0.7529,
+        0.7405,
+        0.754,
+        0.7403,
+        0.7323,
+        0.7304,
+        0.7415,
+        0.728
+      ],
+      "median_ratio_t_over_r": {
+        "point": 0.7418,
+        "bootstrap_samples": 10000,
+        "ci95_lower": 0.7403,
+        "ci95_upper": 0.7489
+      },
+      "tokens_per_sec": {
+        "resident": {
+          "n": 15,
+          "mean": 3435.147,
+          "p50": 3435.9452,
+          "p95": 3468.0471,
+          "min": 3392.5474,
+          "max": 3488.418
+        },
+        "condition": {
+          "n": 15,
+          "mean": 2509.171,
+          "p50": 2557.9823,
+          "p95": 2570.1439,
+          "min": 1951.5088,
+          "max": 2572.4468
+        }
+      },
+      "quality": {
+        "prefill_logits": {
+          "positions": 384,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "cosine_similarity": 1.0,
+          "greedy_agreement_count": 384
+        },
+        "decode_step_logits": {
+          "positions": 128,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "cosine_similarity": 1.0,
+          "greedy_agreement_count": 128
+        },
+        "continuation_match": true,
+        "loss_delta_max_abs": 0.0,
+        "quality_ok": true
+      },
+      "memory_ledger": {
+        "resident_persistent_kv_bytes": 262152,
+        "persistent_kv_ram_peak_bytes": 32256,
+        "persistent_kv_reduction_pct": 87.7,
+        "transient_kv_staging_peak_bytes": 131072,
+        "hot_tier": {
+          "bytes_current": 0,
+          "bytes_peak": 0,
+          "promotions": 0,
+          "demotions": 0,
+          "hit_blocks": 0
+        },
+        "file_payload_peak_bytes": 262144,
+        "bytes_read_total": 27328512,
+        "bytes_written_total": 262144,
+        "syscalls": {
+          "pread": 1668,
+          "preadv": 0,
+          "pwrite": 16,
+          "pwritev": 0,
+          "fdatasync": 16,
+          "fadvise": 16,
+          "derived_from_parent_counters": false
+        }
+      },
+      "pair_orders": [
+        [
+          "R",
+          "T4_async_workers"
+        ],
+        [
+          "T4_async_workers",
+          "R"
+        ],
+        [
+          "R",
+          "T4_async_workers"
+        ],
+        [
+          "T4_async_workers",
+          "R"
+        ],
+        [
+          "R",
+          "T4_async_workers"
+        ],
+        [
+          "T4_async_workers",
+          "R"
+        ],
+        [
+          "R",
+          "T4_async_workers"
+        ],
+        [
+          "T4_async_workers",
+          "R"
+        ],
+        [
+          "R",
+          "T4_async_workers"
+        ],
+        [
+          "T4_async_workers",
+          "R"
+        ],
+        [
+          "R",
+          "T4_async_workers"
+        ],
+        [
+          "T4_async_workers",
+          "R"
+        ],
+        [
+          "R",
+          "T4_async_workers"
+        ],
+        [
+          "T4_async_workers",
+          "R"
+        ],
+        [
+          "R",
+          "T4_async_workers"
+        ]
+      ]
+    },
+    "T5_cost_aware": {
+      "condition": "T5_cost_aware",
+      "flags": {
+        "cost_aware": true,
+        "hot_budget_bytes": 16384,
+        "transfer_cost": 1.0,
+        "remaining_steps": 129
+      },
+      "pair_count": 15,
+      "per_repeat_ratio_t_over_r": [
+        0.7125,
+        0.7132,
+        0.7177,
+        0.7134,
+        0.7137,
+        1.0167,
+        0.7132,
+        0.7153,
+        0.7105,
+        0.7113,
+        0.7129,
+        0.714,
+        0.7151,
+        0.7017,
+        0.7061
+      ],
+      "median_ratio_t_over_r": {
+        "point": 0.7132,
+        "bootstrap_samples": 10000,
+        "ci95_lower": 0.7113,
+        "ci95_upper": 0.7151
+      },
+      "tokens_per_sec": {
+        "resident": {
+          "n": 15,
+          "mean": 3384.1335,
+          "p50": 3457.4787,
+          "p95": 3474.407,
+          "min": 2435.91,
+          "max": 3476.2169
+        },
+        "condition": {
+          "n": 15,
+          "mean": 2459.5765,
+          "p50": 2466.4915,
+          "p95": 2481.0526,
+          "min": 2420.6567,
+          "max": 2485.2264
+        }
+      },
+      "quality": {
+        "prefill_logits": {
+          "positions": 384,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "cosine_similarity": 1.0,
+          "greedy_agreement_count": 384
+        },
+        "decode_step_logits": {
+          "positions": 128,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "cosine_similarity": 1.0,
+          "greedy_agreement_count": 128
+        },
+        "continuation_match": true,
+        "loss_delta_max_abs": 0.0,
+        "quality_ok": true
+      },
+      "memory_ledger": {
+        "resident_persistent_kv_bytes": 262152,
+        "persistent_kv_ram_peak_bytes": 48640,
+        "persistent_kv_reduction_pct": 81.45,
+        "transient_kv_staging_peak_bytes": 131072,
+        "hot_tier": {
+          "bytes_current": 16384,
+          "bytes_peak": 16384,
+          "promotions": 3,
+          "demotions": 2,
+          "hit_blocks": 127
+        },
+        "file_payload_peak_bytes": 262144,
+        "bytes_read_total": 25247744,
+        "bytes_written_total": 262144,
+        "syscalls": {
+          "pread": 1541,
+          "preadv": 0,
+          "pwrite": 16,
+          "pwritev": 0,
+          "fdatasync": 16,
+          "fadvise": 16,
+          "derived_from_parent_counters": false
+        }
+      },
+      "pair_orders": [
+        [
+          "R",
+          "T5_cost_aware"
+        ],
+        [
+          "T5_cost_aware",
+          "R"
+        ],
+        [
+          "R",
+          "T5_cost_aware"
+        ],
+        [
+          "T5_cost_aware",
+          "R"
+        ],
+        [
+          "R",
+          "T5_cost_aware"
+        ],
+        [
+          "T5_cost_aware",
+          "R"
+        ],
+        [
+          "R",
+          "T5_cost_aware"
+        ],
+        [
+          "T5_cost_aware",
+          "R"
+        ],
+        [
+          "R",
+          "T5_cost_aware"
+        ],
+        [
+          "T5_cost_aware",
+          "R"
+        ],
+        [
+          "R",
+          "T5_cost_aware"
+        ],
+        [
+          "T5_cost_aware",
+          "R"
+        ],
+        [
+          "R",
+          "T5_cost_aware"
+        ],
+        [
+          "T5_cost_aware",
+          "R"
+        ],
+        [
+          "R",
+          "T5_cost_aware"
+        ]
+      ]
+    },
+    "TALL": {
+      "condition": "TALL",
+      "flags": {
+        "prefetch_depth": 2,
+        "residency": true,
+        "cost_aware": true,
+        "hot_budget_bytes": 16384,
+        "batched_io": true,
+        "async_workers": true,
+        "transfer_cost": 1.0,
+        "remaining_steps": 129
+      },
+      "pair_count": 15,
+      "per_repeat_ratio_t_over_r": [
+        0.7086,
+        0.7035,
+        0.7133,
+        0.7047,
+        0.7008,
+        0.5875,
+        0.7063,
+        0.7025,
+        0.7075,
+        0.7049,
+        0.7106,
+        0.7011,
+        0.6934,
+        0.5292,
+        0.7057
+      ],
+      "median_ratio_t_over_r": {
+        "point": 0.7047,
+        "bootstrap_samples": 10000,
+        "ci95_lower": 0.7011,
+        "ci95_upper": 0.7063
+      },
+      "tokens_per_sec": {
+        "resident": {
+          "n": 15,
+          "mean": 3431.3048,
+          "p50": 3437.2989,
+          "p95": 3463.7322,
+          "min": 3365.0216,
+          "max": 3481.165
+        },
+        "condition": {
+          "n": 15,
+          "mean": 2350.8599,
+          "p50": 2410.2483,
+          "p95": 2446.2789,
+          "min": 1827.3351,
+          "max": 2455.5903
+        }
+      },
+      "quality": {
+        "prefill_logits": {
+          "positions": 384,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "cosine_similarity": 1.0,
+          "greedy_agreement_count": 384
+        },
+        "decode_step_logits": {
+          "positions": 128,
+          "max_abs_diff": 0.0,
+          "mean_abs_diff": 0.0,
+          "cosine_similarity": 1.0,
+          "greedy_agreement_count": 128
+        },
+        "continuation_match": true,
+        "loss_delta_max_abs": 0.0,
+        "quality_ok": true
+      },
+      "memory_ledger": {
+        "resident_persistent_kv_bytes": 262152,
+        "persistent_kv_ram_peak_bytes": 48640,
+        "persistent_kv_reduction_pct": 81.45,
+        "transient_kv_staging_peak_bytes": 131072,
+        "hot_tier": {
+          "bytes_current": 16384,
+          "bytes_peak": 16384,
+          "promotions": 3,
+          "demotions": 2,
+          "hit_blocks": 127
+        },
+        "file_payload_peak_bytes": 262144,
+        "bytes_read_total": 27525120,
+        "bytes_written_total": 262144,
+        "syscalls": {
+          "pread": 0,
+          "preadv": 258,
+          "pwrite": 0,
+          "pwritev": 6,
+          "fdatasync": 3,
+          "fadvise": 3,
+          "derived_from_parent_counters": false
+        }
+      },
+      "pair_orders": [
+        [
+          "R",
+          "TALL"
+        ],
+        [
+          "TALL",
+          "R"
+        ],
+        [
+          "R",
+          "TALL"
+        ],
+        [
+          "TALL",
+          "R"
+        ],
+        [
+          "R",
+          "TALL"
+        ],
+        [
+          "TALL",
+          "R"
+        ],
+        [
+          "R",
+          "TALL"
+        ],
+        [
+          "TALL",
+          "R"
+        ],
+        [
+          "R",
+          "TALL"
+        ],
+        [
+          "TALL",
+          "R"
+        ],
+        [
+          "R",
+          "TALL"
+        ],
+        [
+          "TALL",
+          "R"
+        ],
+        [
+          "R",
+          "TALL"
+        ],
+        [
+          "TALL",
+          "R"
+        ],
+        [
+          "R",
+          "TALL"
+        ]
+      ]
+    }
+  },
+  "verdict": {
+    "conclusion": "TALL DOES NOT PASS the original gate at tiny CPU scale (ratio 0.7047, reduction 81.5%). A measured failure is reported, not tuned away.",
+    "tall_passes_original_gate": false,
+    "tall": {
+      "median_ratio_t_over_r": 0.7047,
+      "persistent_kv_reduction_pct": 81.45,
+      "quality_ok": true
+    },
+    "labelled_trades": [],
+    "rules_verbatim": [
+      "TALL passes the original gate iff paired-median tok/s ratio vs R >= 0.90 AND persistent-KV reduction >= 75%.",
+      "Any condition that raises the ratio over T0 but drops the reduction below 75% is reported as an explicit labelled trade with exact bytes.",
+      "A measured failure at this scale is a result, not a bug: it is reported and not tuned away.",
+      "Quality guards are required before any performance is interpreted: logit max|diff| <= 1e-4 (prefill and each decode step), greedy agreement at every position, teacher-forced loss |delta| <= 1e-5."
+    ]
+  },
+  "not_measured": [
+    "1B-scale, GPU, and T4/A100/L4 behaviour: not measured (owner-gated; the CPU tiny prototype only).",
+    "Throughput on the warm page cache: cold-tier reads are file-backed; a warm-page measurement is not a cold-storage measurement.",
+    "Structural floor: full attention needs the whole prefix resident in RAM transiently at every decode step; the saving is persistent KV only.",
+    "TALL: residency is inert because cost_aware owns placement when both flags are set; the single hot budget (one record) is applied once.",
+    "Syscall counts for T0 are derived from the parent ledger counters (blocks read/written, fdatasync, fadvise); the parent read/write path is not instrumented."
+  ],
+  "informational_peak_rss_kb_quality_child": 329504
+}
