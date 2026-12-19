@@ -1,5 +1,15 @@
 """Single-dispatcher CPU managers. Session IDs are scoped to one trace."""
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from time import perf_counter
+import os
+import tempfile
+import threading
+
+import torch
+
+
+
 
 from experiments.x2c import accounting
 from experiments.x2c.caches import Tallx1ControlCache, build_cache_candidate
@@ -24,7 +34,6 @@ class ResidentT0Manager:
         pass
 
     def make_cache(self):
-        import torch
         return self.model.new_cache(1, torch.device('cpu'), next(self.model.parameters()).dtype)
 
     def forward(self, sid, ids):
@@ -130,15 +139,6 @@ class CandidateCacheManager(Tallx1ControlManager):
 
 
 # Whole-session policies deliberately use resident T0 on the active path.
-from concurrent.futures import ThreadPoolExecutor
-from time import perf_counter
-import os
-import tempfile
-import threading
-
-import torch
-
-
 def views(cache, length):
     """Scatter/gather only the populated rows; preserve layer/head order."""
     for tensor in (cache.k_cache, cache.v_cache):
@@ -334,3 +334,140 @@ class AdmitManager(IdleEvictionManager):
 
     def stats(self):
         return dict(super().stats(), decisions=self.decisions)
+
+
+class SharedPrefix:
+    """Read-only by construction: no shared tensor is a cache.update target."""
+    def __init__(self, cache, length):
+        self.length = length
+        self.refs = 0
+        self.blocks = tuple(tuple(t[:, :, :, i:min(i+64, length)].clone()
+                                  for t in (cache.k_cache, cache.v_cache))
+                            for i in range(0, length, 64))
+
+    def buffers(self):
+        for pair in self.blocks:
+            yield from pair
+
+
+class ForkCache:
+    """Immutable segmented prefix plus private append-only tail. No decode locks."""
+    def __init__(self, shared):
+        self.shared = shared
+        self.private = {}
+        self.length = shared.length
+        self.peak = 0
+
+    def last_len(self):
+        return self.length
+
+    def buffers(self):
+        for pair in self.private.values():
+            yield from pair
+
+    def update(self, layer, key, value, start_pos):
+        suffix = self.private.get(layer)
+        if start_pos != self.shared.length + (suffix[0].size(2) if suffix else 0):
+            raise ValueError('prefix overwrite or non-contiguous append')
+        # Out-of-place copy on divergence, including an unaligned boundary.
+        # The immutable part of a split block does not need a private copy.
+        tail = tuple(torch.cat((suffix[j], x), dim=2) if suffix else x.clone()
+                     for j, x in enumerate((key, value)))
+        self.private[layer] = tail
+        self.length = start_pos + key.size(2)
+        joined = tuple(torch.cat([b[j][layer] for b in self.shared.blocks] + [tail[j]], dim=2)
+                       for j in (0, 1))
+        self.peak = max(self.peak, sum(t.nbytes for t in joined))
+        return joined
+
+
+class PrefixSharingManager(ResidentT0Manager):
+    candidate = 'X2C-PFX'
+    cow = False
+
+    def __init__(self, model):
+        super().__init__(model)
+        self.lock = threading.RLock()
+        self.templates = {}
+        self.config = self.signature()
+
+    def signature(self):
+        return (repr(self.model.config), self.model.training,
+                tuple((id(p), p._version, p.dtype, p.device) for p in self.model.parameters()))
+
+    def invalidate(self):
+        with self.lock:
+            self.templates.clear()
+            self.config = self.signature()
+            self.extra['invalidations'] += 1
+
+    def prefill(self, sid, ids, meta):
+        key = meta.get('reuse_key')
+        n = meta.get('prefix_len', 0)
+        if not key or not n:
+            self.extra['unkeyed_resident'] += 1
+            return super().prefill(sid, ids, meta)
+        if not 0 < n < ids.size(1):
+            raise ValueError('a declared template needs a non-empty private suffix')
+        prefix = n if self.cow else n // 64 * 64
+        if not prefix:
+            self.extra['unaligned_resident'] += 1
+            return super().prefill(sid, ids, meta)
+        with self.lock:
+            if self.config != self.signature():
+                self.invalidate()
+            # A caller-supplied key alone is never authority for a hit.
+            identity = key, tuple(ids[0, :prefix].tolist())
+            if identity not in self.templates:
+                cache = self.make_cache()
+                self.model(ids[:, :prefix], use_cache=True, cache=cache)
+                self.templates[identity] = SharedPrefix(cache, prefix)
+                self.transient_peak = max(self.transient_peak, sum(b.nbytes for b in cache.buffers()))
+                del cache
+            else:
+                self.extra['template_hits'] += 1
+            shared = self.templates[identity]
+            shared.refs += 1
+            self.caches[sid] = ForkCache(shared)
+            if prefix % 64:
+                self.extra['partial_block_forks'] += 1
+        return self.forward(sid, ids[:, prefix:])
+
+    def release(self, sid):
+        with self.lock:
+            cache = self.caches[sid]
+            if isinstance(cache, ForkCache):
+                shared = cache.shared
+                shared.refs -= 1
+                if not shared.refs:
+                    self.templates = {k: v for k, v in self.templates.items() if v is not shared}
+            super().release(sid)
+
+    def memory(self):
+        hot, warm, staging, paths = super().memory()
+        forks = [c for c in self.caches.values() if isinstance(c, ForkCache)]
+        shared = {c.shared for c in forks}
+        size = sum(t.nbytes for s in shared for t in s.buffers())
+        self.extra['shared_bytes'] = size
+        for cache in forks:
+            self.transient_peak = max(self.transient_peak, cache.peak)
+        return hot + size, warm, staging, paths
+
+
+class PrefixCOWManager(PrefixSharingManager):
+    candidate = 'X2C-PFX-COW'
+    cow = True
+
+
+SESSION_CANDIDATES = {
+    'X2C-IDLE': IdleEvictionManager,
+    'X2C-RESTORE': RestoreManager,
+    'X2C-RESTORE-oracle': lambda model: RestoreManager(model, oracle=True),
+    'X2C-ADMIT': AdmitManager,
+    'X2C-PFX': PrefixSharingManager,
+    'X2C-PFX-COW': PrefixCOWManager,
+}
+
+
+def build_session_candidate(name, model):
+    return SESSION_CANDIDATES[name](model)
