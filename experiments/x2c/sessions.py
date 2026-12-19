@@ -127,3 +127,210 @@ class CandidateCacheManager(Tallx1ControlManager):
 
     def stats(self):
         return self.pool.stats() if self.pool else {}
+
+
+# Whole-session policies deliberately use resident T0 on the active path.
+from concurrent.futures import ThreadPoolExecutor
+from time import perf_counter
+import os
+import tempfile
+import threading
+
+import torch
+
+
+def views(cache, length):
+    """Scatter/gather only the populated rows; preserve layer/head order."""
+    for tensor in (cache.k_cache, cache.v_cache):
+        for layer in tensor:
+            for head in layer[0]:
+                yield memoryview(head[:length].numpy()).cast('B')
+
+
+class IdleEvictionManager(ResidentT0Manager):
+    candidate = 'X2C-IDLE'
+    limit = 4
+    warm_age, cold_age = 2, 6
+
+    def __init__(self, model):
+        super().__init__(model)
+        self.worker = ThreadPoolExecutor(max_workers=1)
+        self.last, self.cold, self.pending = {}, {}, {}
+        self.restore_ms = []
+        self.extra.update(restore_misses=0, false_positive_bytes=0, prefetched=0,
+                          restores=0, evictions=0, written_bytes=0, read_bytes=0)
+
+    def evict(self, sid):
+        if sid in self.active or self.step - self.last[sid] < self.cold_age:
+            raise ValueError('active or leased session cannot be evicted')
+        cache = self.caches[sid]
+        n = cache.length
+        with tempfile.NamedTemporaryFile(delete=False) as f:
+            parts = list(views(cache, n))
+            size = os.pwritev(f.fileno(), parts, 0)
+            if size != sum(map(len, parts)):
+                os.unlink(f.name)
+                raise OSError('short spill')
+            os.fdatasync(f.fileno())
+            if not accounting.fadvise_dontneed(f.fileno()):
+                os.unlink(f.name)
+                raise OSError('spill DONTNEED failed')
+        self.cold[sid] = f.name, n, size
+        self.extra['written_bytes'] += size
+        self.extra['evictions'] += 1
+        del self.caches[sid]
+
+    def end_step(self):
+        for sid in self.active:
+            self.last[sid] = self.step
+        for sid in list(self.caches):
+            if self.step - self.last[sid] >= self.cold_age:
+                self.evict(sid)
+        for sid, (future, deadline) in list(self.pending.items()):
+            if deadline <= self.step:
+                future.result()
+                self.extra['false_positive_bytes'] += self.cold[sid][2]
+                del self.pending[sid]
+
+    def read(self, sid):
+        start = perf_counter()
+        path, n, size = self.cold[sid]
+        cache = self.make_cache()
+        with open(path, 'rb') as f:
+            if os.preadv(f.fileno(), list(views(cache, n)), 0) != size:
+                raise OSError('short restore')
+            if not accounting.fadvise_dontneed(f.fileno()):
+                raise OSError('restore DONTNEED failed')
+        cache._length.fill_(n)
+        return cache, (perf_counter() - start) * 1000
+
+    def enqueue(self, sid, deadline):
+        if sid not in self.cold or sid in self.pending or len(self.pending) >= self.limit:
+            return
+        self.pending[sid] = self.worker.submit(self.read, sid), deadline
+        self.extra['read_bytes'] += self.cold[sid][2]
+        self.extra['peak_pending'] = max(self.extra['peak_pending'], len(self.pending))
+
+    def restore(self, sid):
+        if sid not in self.pending or not self.pending[sid][0].done():
+            self.extra['restore_misses'] += 1
+        if sid not in self.pending:
+            if len(self.pending) == self.limit:
+                victim = next(iter(self.pending))
+                self.pending.pop(victim)[0].result()
+                self.extra['false_positive_bytes'] += self.cold[victim][2]
+            self.enqueue(sid, self.step)
+        cache, ms = self.pending.pop(sid)[0].result()
+        self.caches[sid] = cache
+        self.restore_ms.append(ms)
+        self.extra['restores'] += 1
+        os.unlink(self.cold.pop(sid)[0])
+
+    def decode(self, sid, ids):
+        if sid in self.cold:
+            self.restore(sid)
+        return super().decode(sid, ids)
+
+    def memory(self):
+        hot, warm, staging, files = super().memory()
+        for sid, cache in self.caches.items():
+            if self.step - self.last[sid] >= self.warm_age:
+                size = sum(b.nbytes for b in cache.buffers())
+                hot -= size
+                warm += size
+        for future, _ in self.pending.values():
+            staging += sum(b.nbytes for b in future.result()[0].buffers())
+        return hot, warm, staging, [d[0] for d in self.cold.values()]
+
+    def stats(self):
+        return dict(self.extra, restore_ms=accounting.summary(self.restore_ms) if self.restore_ms else None)
+
+    def close(self):
+        self.worker.shutdown(wait=True)
+        for path, _, _ in self.cold.values():
+            os.unlink(path)
+        self.cold.clear()
+        super().close()
+
+
+class RestoreManager(IdleEvictionManager):
+    """Use queued arrivals only, or a separately labeled two-step oracle."""
+    def __init__(self, model, oracle=False):
+        super().__init__(model)
+        self.oracle = oracle
+        self.candidate = 'X2C-RESTORE-oracle' if oracle else 'X2C-RESTORE'
+
+    def begin_step(self, step, active, signals, oracle):
+        super().begin_step(step, active, signals, oracle)
+        self.queued = list(signals)
+        if self.oracle:
+            self.prefetch(oracle, step + 2)
+        self.prefetch(self.queued, step)
+
+    def prefetch(self, arrivals, deadline):
+        for sid in arrivals:
+            if len(self.pending) == self.limit:
+                break
+            before = len(self.pending)
+            self.enqueue(sid, deadline)
+            self.extra['prefetched'] += len(self.pending) - before
+
+    def restore(self, sid):
+        super().restore(sid)
+        self.prefetch(self.queued, self.step)
+
+    def stats(self):
+        return dict(super().stats(), mode='oracle-assisted' if self.oracle else 'arrival-signal')
+
+
+class AdmitManager(IdleEvictionManager):
+    """Price each returning session with its measured prefill and timed cold read.
+
+    Charge calibration to the arm, including opening, allocating and reading
+    the complete record. Keep exact input history, not just the prompt.
+    """
+    candidate = 'X2C-ADMIT'
+
+    def __init__(self, model):
+        super().__init__(model)
+        self.history, self.prefill_per_token, self.read_cost = {}, {}, {}
+        self.decisions = []
+
+    def prefill(self, sid, ids, meta):
+        start = perf_counter()
+        token = super().prefill(sid, ids, meta)
+        self.prefill_per_token[sid] = (perf_counter() - start) * 1000 / ids.numel()
+        self.history[sid] = ids[0].tolist()
+        return token
+
+    def decode(self, sid, ids):
+        token = super().decode(sid, ids)
+        self.history[sid].append(ids.item())
+        return token
+
+    def evict(self, sid):
+        super().evict(sid)
+        probe, self.read_cost[sid] = self.read(sid)
+        self.transient_peak = max(self.transient_peak, sum(b.nbytes for b in probe.buffers()))
+        self.extra['calibration_bytes'] += self.cold[sid][2]
+
+    def restore(self, sid):
+        prefill_ms = self.prefill_per_token[sid] * len(self.history[sid])
+        read_ms = self.read_cost[sid]
+        recompute = prefill_ms < read_ms
+        start = perf_counter()
+        if recompute:
+            path, _, size = self.cold.pop(sid)
+            os.unlink(path)
+            self.extra['discarded_bytes'] += size
+            self.extra['recomputes'] += 1
+            super().prefill(sid, torch.tensor([self.history[sid]]), {})
+        else:
+            super().restore(sid)
+        actual = (perf_counter() - start) * 1000
+        self.decisions.append(dict(session=sid, step=self.step, prefill_ms=prefill_ms,
+                                   read_ms=read_ms, recompute=recompute, actual_ms=actual,
+                                   abs_error_ms=abs(actual - min(prefill_ms, read_ms))))
+
+    def stats(self):
+        return dict(super().stats(), decisions=self.decisions)
