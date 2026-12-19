@@ -99,3 +99,31 @@ class Tallx1ControlManager(ResidentT0Manager):
 
     def make_cache(self):
         return build_cache_candidate(self.candidate, self.model)
+
+
+class CandidateCacheManager(Tallx1ControlManager):
+    def __init__(self, model, candidate):
+        super().__init__(model)
+        self.candidate = candidate
+        if candidate == 'X2C-STAGE':
+            from experiments.x2c.pools import StagingPool
+            self.pool = StagingPool(1, 256 * 1024)
+        else:
+            self.pool = None
+
+    def make_cache(self):
+        kwargs = {'pool': self.pool} if self.pool else {}
+        return build_cache_candidate(self.candidate, self.model, **kwargs)
+
+    def memory(self):
+        hot, warm, staging, paths = super().memory()
+        if self.pool:
+            staging += self.pool.capacity_bytes
+            self.transient_peak = max(self.transient_peak, 2 * self.pool.slot_bytes)
+        if self.candidate == 'X2C-IO':
+            self.transient_peak = max(self.transient_peak, *(c.extra['extent_scratch_peak']
+                                                              for c in self.caches.values()))
+        return hot, warm, staging, paths
+
+    def stats(self):
+        return self.pool.stats() if self.pool else {}
