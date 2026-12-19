@@ -9,24 +9,7 @@ single source of truth for the matrix rows.
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Type
-
-from experiments.x2c.caches import (
-    BoundedStagingCache,
-    CACHE_CANDIDATES,
-    CoalescedIOCache,
-    D8CopyEliminatedCache,
-    PageCacheHonestCache,
-)
-from experiments.x2c.sessions import (
-    SESSION_CANDIDATES,
-    AdmitManager,
-    CandidateCacheManager,
-    IdleEvictionManager,
-    PrefixCOWManager,
-    PrefixSharingManager,
-    RestoreManager,
-)
+from typing import Any, Dict, List
 
 PHASE0_ARMS: Dict[str, Dict[str, Any]] = {
     "T0": {"kind": "control", "phase": 0, "exact": True, "description": "resident KV baseline (per-session KVCache)"},
@@ -198,9 +181,8 @@ def build_arm(name: str, model: Any) -> Any:
 
         return build_session_candidate(ident, model)
     if kind == "cache":
-        cls = CACHE_CANDIDATES[ident]
-        kwargs: Dict[str, Any] = {}
-        return CandidateCacheManager(model, cls, **kwargs)
+        from experiments.x2c.sessions import CandidateCacheManager
+        return CandidateCacheManager(model, ident)
     raise ValueError(f"bad factory spec for {name}: {spec['factory']}")
 
 

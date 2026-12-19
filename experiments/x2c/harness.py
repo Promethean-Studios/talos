@@ -17,8 +17,12 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
+import random
+import gc
+import platform
 import time
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict
 
 import torch
 
@@ -33,11 +37,9 @@ from experiments.x2c import (
     WARMUP_RUNS,
 )
 from experiments.x2c import accounting
-from experiments.x2c.candidates import ALL_CANDIDATES, PHASE0_ARMS, PHASE1, build_arm, candidate_names
-from experiments.x2c.traces import load_all, load_trace, submission_steps
+from experiments.x2c.candidates import PHASE1, build_arm
+from experiments.x2c.traces import load_trace
 
-HONESTY_THRESHOLD_MIN_BYTES = 2 * 1024 * 1024
-HONESTY_THRESHOLD_FRACTION = 0.10
 
 
 def build_model(trace: Dict[str, Any]) -> Any:
@@ -64,387 +66,162 @@ def model_fingerprint(model: Any) -> str:
     return h.hexdigest()
 
 
-def _next_activation_map(trace: Dict[str, Any]) -> Dict[int, Dict[str, int]]:
-    """step -> {session_id: its next activation start strictly after step}."""
-    by_session = {s["id"]: [a["start"] for a in s["activations"]] for s in trace["sessions"]}
-    out: Dict[int, Dict[str, int]] = {}
-    for step in range(trace["total_steps"]):
-        m: Dict[str, int] = {}
-        for sid, starts in by_session.items():
-            future = [x for x in starts if x > step]
-            if future:
-                m[sid] = min(future)
-        out[step] = m
-    return out
+def schedule(trace):
+    steps = [[] for _ in range(trace['total_steps'])]
+    for meta in trace['sessions']:
+        for index, burst in enumerate(meta['activations']):
+            for offset in range(burst['tokens']):
+                final = index == len(meta['activations']) - 1 and offset == burst['tokens'] - 1
+                steps[burst['start'] + offset].append((meta, index, offset, final))
+    return steps
 
 
-def _decode_maps(trace: Dict[str, Any]) -> Tuple[Dict[int, List[Tuple[str, int]]], Dict[int, List[Tuple[str, int]]]]:
-    """step -> [(session, activation_index)] for first emissions and decodes."""
-    first: Dict[int, List[Tuple[str, int]]] = {}
-    decodes: Dict[int, List[Tuple[str, int]]] = {}
-    for s in trace["sessions"]:
-        for idx, act in enumerate(s["activations"]):
-            start, n = int(act["start"]), int(act["tokens"])
-            if idx == 0:
-                first.setdefault(start, []).append((s["id"], idx))
-                for step in range(start + 1, start + n):
-                    decodes.setdefault(step, []).append((s["id"], idx))
-            else:
-                first.setdefault(start, []).append((s["id"], idx))
-                for step in range(start + 1, start + n):
-                    decodes.setdefault(step, []).append((s["id"], idx))
-    return first, decodes
-
-
-def _session_meta(trace: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
-    return {s["id"]: s for s in trace["sessions"]}
-
-
-def run_trace_arm(trace: Dict[str, Any], arm: str, model: Any, keep_outputs: bool = True) -> Dict[str, Any]:
-    """Execute one arm over one trace; returns timings, correctness, ledger."""
-    torch.set_num_threads(1)
+@torch.no_grad()
+def run_trace_arm(trace, arm, model):
+    steps = schedule(trace)
+    outputs = {m['id']: [] for m in trace['sessions']}
+    ttft, returns, intervals, last = [], [], [], {}
+    prefill = decode = 0.
+    calls = completed = 0
+    expected = sum(len(m['activations']) for m in trace['sessions'])
+    gc.collect()
+    sampler = accounting.RSSSampler()
+    baseline = accounting.process_memory()['rss_bytes']
     manager = build_arm(arm, model)
-    sessions = _session_meta(trace)
-    first_map, decode_map = _decode_maps(trace)
-    oracle = _next_activation_map(trace)
-    continuations: Dict[str, List[int]] = {sid: [] for sid in sessions}
-    ttft_ms: Dict[str, float] = {}
-    inter_token_ms: List[float] = []
-    per_activation_ttft: List[Dict[str, Any]] = []
-    last_token: Dict[str, int] = {}
-    prefill_s = 0.0
-    decode_s = 0.0
-    decode_calls = 0
-    prefill_calls = 0
-    completions = 0
-    expected_completions = len(sessions)
-    ledger_snapshot: Dict[str, Any] = {}
-    correctness_internal = True
-    baseline_rss = int(accounting.process_memory().get("rss_bytes") or 0)
-    sampler = accounting.RSSSampler(interval_s=0.001)
-    t_first_submission: Optional[float] = None
-    t_last_completion: Optional[float] = None
-    with sampler:
-        for step in range(int(trace["total_steps"])):
-            step_start = time.perf_counter()
-            if t_first_submission is None and (first_map.get(step) or decode_map.get(step)):
-                t_first_submission = step_start
-            manager.begin_step(step, [], oracle_next=oracle.get(step))
-            # -- submissions / reactivation first emissions -------------------
-            for sid, act_idx in first_map.get(step, []):
-                meta = sessions[sid]
-                act = meta["activations"][act_idx]
-                prompt = torch.tensor(meta["prompt"], dtype=torch.long).view(1, -1)
-                is_first_activation = act_idx == 0
-                t0 = time.perf_counter()
-                if is_first_activation:
-                    logits = manager.prefill(
-                        sid,
-                        prompt,
-                        torch.zeros((1, 1), dtype=torch.long),  # prefill ignores the first-token arg
-                        reuse_key=meta.get("reuse_key"),
-                        prefix_len=int(meta.get("prefix_len", 0)),
-                        session_max_len=int(trace["model"]["max_seq_len"]),
-                    )
-                    prefill_s += time.perf_counter() - t0
-                    prefill_calls += 1
-                    if logits is None:
-                        raise RuntimeError(f"{arm}: no prefill logits for {sid}")
-                    tok = int(logits[0, -1, :].argmax())
-                else:
-                    # Later activation: the first output token of this burst is
-                    # produced by a decode step at this same step.
-                    tok_tensor = torch.tensor([[last_token[sid]]], dtype=torch.long)
-                    out = manager.decode(sid, tok_tensor)
-                    decode_s += time.perf_counter() - t0
-                    decode_calls += 1
-                    tok = int(out[0, -1, :].argmax())
-                    elapsed_ms = (time.perf_counter() - step_start) * 1000.0
-                    ttft_ms[f"{sid}#{act_idx}"] = elapsed_ms
-                    per_activation_ttft.append(
-                        {"session": sid, "activation": act_idx, "step": step,
-                         "ttft_ms": elapsed_ms, "kind": "decode_reactivation"}
-                    )
-                    last_token[sid] = tok
-                    if keep_outputs:
-                        continuations[sid].append(tok)
-                    if len(continuations[sid]) == sum(a["tokens"] for a in meta["activations"]):
-                        completions += 1
-                        t_last_completion = time.perf_counter()
-                    continue
-                elapsed_ms = (time.perf_counter() - step_start) * 1000.0
-                ttft_ms[f"{sid}#{act_idx}"] = elapsed_ms
-                per_activation_ttft.append(
-                    {"session": sid, "activation": act_idx, "step": step, "ttft_ms": elapsed_ms, "kind": "prefill"}
-                )
-                last_token[sid] = tok
-                if keep_outputs:
-                    continuations[sid].append(tok)
-                if len(continuations[sid]) == sum(a["tokens"] for a in meta["activations"]):
-                    completions += 1
-                    t_last_completion = time.perf_counter()
-            # -- decode steps ---------------------------------------------------
-            for sid, act_idx in decode_map.get(step, []):
-                meta = sessions[sid]
-                is_first_emission = len(continuations[sid]) == sum(
-                    a["tokens"] for a in meta["activations"][:act_idx]
-                )
-                t0 = time.perf_counter()
-                tok_tensor = torch.tensor([[last_token[sid]]], dtype=torch.long)
-                out = manager.decode(sid, tok_tensor)
-                dt = time.perf_counter() - t0
-                decode_s += dt
-                decode_calls += 1
-                nxt = int(out[0, -1, :].argmax())
-                if is_first_emission:
-                    elapsed_ms = (time.perf_counter() - step_start) * 1000.0
-                    ttft_ms[f"{sid}#{act_idx}"] = elapsed_ms
-                    per_activation_ttft.append(
-                        {"session": sid, "activation": act_idx, "step": step, "ttft_ms": elapsed_ms,
-                         "kind": "decode_reactivation"}
-                    )
-                else:
-                    inter_token_ms.append(dt * 1000.0)
-                last_token[sid] = nxt
-                if keep_outputs:
-                    continuations[sid].append(nxt)
-                if len(continuations[sid]) == sum(a["tokens"] for a in meta["activations"]):
-                    completions += 1
-                    t_last_completion = time.perf_counter()
-            manager.end_step(step)
-            if step == int(trace["measure_step"]):
-                ledger_snapshot = _snapshot_ledger(manager, sampler, baseline_rss, arm)
-    elapsed = (t_last_completion - t_first_submission) if (t_first_submission and t_last_completion) else float("nan")
-    total_tokens = int(trace["expected_output_tokens"])
-    useful_tps = total_tokens / elapsed if elapsed and elapsed > 0 else 0.0
-    stats = manager.stats()
-    result: Dict[str, Any] = {
-        "arm": arm,
-        "cell": trace["cell"],
-        "trace_sha256": trace["trace_sha256"],
-        "elapsed_s": elapsed,
-        "output_tokens": total_tokens,
-        "useful_output_tokens_per_s": useful_tps,
-        "prefill_s": prefill_s,
-        "decode_s": decode_s,
-        "prefill_calls": prefill_calls,
-        "decode_calls": decode_calls,
-        "prefill_tokens_per_s": (sum(len(s["prompt"]) for s in sessions.values()) / prefill_s)
-        if prefill_s > 0 else 0.0,
-        "decode_tokens_per_s": (decode_calls / decode_s) if decode_s > 0 else 0.0,
-        "ttft_ms": ttft_ms,
-        "per_activation_ttft": per_activation_ttft,
-        "inter_token_ms": accounting.summary(inter_token_ms),
-        "completion_rate": completions / expected_completions if expected_completions else 1.0,
-        "completions": completions,
-        "expected_completions": expected_completions,
-        "dropped_requests": max(0, expected_completions - completions),
-        "continuations": continuations if keep_outputs else {},
-        "ledger": ledger_snapshot,
-        "manager_stats": stats,
-    }
-    manager.close()
-    return result
+    try:
+        with sampler:
+            start = time.perf_counter()
+            for step, jobs in enumerate(steps):
+                submitted = time.perf_counter()
+                active = [m['id'] for m, _, _, _ in jobs]
+                signals = [m['id'] for m, i, j, _ in jobs if i and not j]
+                oracle = []
+                if arm == 'X2C-RESTORE-oracle' and step + 2 < len(steps):
+                    oracle = [m['id'] for m, i, j, _ in steps[step + 2] if i and not j]
+                manager.begin_step(step, active, signals, oracle)
+                for meta, burst, offset, final in jobs:
+                    sid = meta['id']
+                    t = time.perf_counter()
+                    if burst == offset == 0:
+                        token = manager.prefill(sid, torch.tensor([meta['prompt']]), meta)
+                        prefill += time.perf_counter() - t
+                    else:
+                        token = manager.decode(sid, torch.tensor([[outputs[sid][-1]]]))
+                        decode += time.perf_counter() - t
+                        calls += 1
+                    now = time.perf_counter()
+                    if not offset:
+                        ttft.append(1000 * (now - submitted))
+                        if burst:
+                            returns.append(ttft[-1])
+                    else:
+                        intervals.append(1000 * (now - last[sid]))
+                    last[sid] = now
+                    outputs[sid].append(token)
+                    completed += int(offset + 1 == meta['activations'][burst]['tokens'])
+                manager.end_step()
+                if step == trace['measure_step']:
+                    ledger = manager.ledger(baseline)
+                if step + 1 < len(steps):
+                    for meta, _, _, final in jobs:
+                        if final:
+                            manager.release(meta['id'])
+            # Include any outstanding DDM work, even the last speculative read.
+            for cache in manager.caches.values():
+                if hasattr(cache, 'settle'):
+                    cache.settle()
+            elapsed = time.perf_counter() - start
+        ledger.update(rss_peak_bytes=max(sampler.peak_rss, ledger['rss_bytes']),
+                      pss_peak_bytes=max(sampler.peak_pss, ledger['pss_bytes']))
+        io = manager.io()
+        ledger['copies'] = {k: io.get(k, 0) for k in ledger['copies']}
+        ledger['io'] = io
+        tokens = sum(map(len, outputs.values()))
+        return dict(arm=arm, ledger=ledger, outputs=outputs, elapsed_s=elapsed,
+                    output_tokens=tokens, useful_tps=tokens / elapsed,
+                    prefill_tps=sum(len(m['prompt']) for m in trace['sessions']) / prefill,
+                    decode_tps=calls / decode, completion_rate=completed / expected,
+                    dropped=expected - completed, ttft_ms=accounting.summary(ttft),
+                    return_ttft_ms=accounting.summary(returns) if returns else None,
+                    inter_token_ms=accounting.summary(intervals), stats=manager.stats())
+    finally:
+        manager.close()
 
 
-def _snapshot_ledger(manager: Any, sampler: accounting.RSSSampler, baseline_rss: int, arm: str) -> Dict[str, Any]:
-    comp = manager.memory_components()
-    led = accounting.MemoryLedger(arm)
-    led.resident_kv_hot_bytes = int(comp["resident_kv_hot_bytes"])
-    led.resident_kv_warm_bytes = int(comp["resident_kv_warm_bytes"])
-    led.resident_kv_cold_bytes = int(comp["resident_kv_cold_bytes"])
-    led.staging_capacity_bytes = int(comp["staging_capacity_bytes"])
-    led.staging_transient_peak_bytes = int(comp["staging_transient_peak_bytes"])
-    led.metadata_bytes = int(comp["metadata_bytes"])
-    led.cold_file_bytes = int(comp["cold_file_bytes"])
-    led.page_cache_attributable_bytes = int(comp["page_cache_attributable_bytes"])
-    led.page_cache_file_bytes = int(comp["page_cache_file_bytes"])
-    led.rss_peak_bytes = int(sampler.peak_rss)
-    led.pss_peak_bytes = int(sampler.peak_pss)
-    led.io = _collect_io(manager)
-    led.extra["manager"] = {k: v for k, v in comp.items() if k != "cold_paths"}
-    led.extra["manager_stats"] = manager.stats()
-    threshold = int(HONESTY_THRESHOLD_MIN_BYTES)
-    led.finalize_slack(baseline_rss, threshold)
-    return led.to_dict()
+def compare(ref, run, expected):
+    truth, got = ref['outputs'], run.pop('outputs')
+    matched = sum(a == b for sid, seq in truth.items() for a, b in zip(seq, got.get(sid, [])))
+    run.update(matched=matched, exact=truth == got and matched == expected)
+    run['mr'] = accounting.memory_reduction(run['ledger']['host_footprint_bytes'],
+                                            ref['ledger']['host_footprint_bytes'])['mr']
+    run['tpr'] = run['useful_tps'] / ref['useful_tps']
+    if not run['exact']:
+        run['mismatch_sessions'] = [k for k in truth if truth[k] != got.get(k)]
 
 
-def _collect_io(manager: Any) -> Dict[str, Any]:
-    out: Dict[str, Any] = {}
-    for cache in getattr(manager, "caches", {}).values():
-        led = getattr(cache, "ledger", None)
-        if led is None:
-            continue
-        out["bytes_read_total"] = out.get("bytes_read_total", 0) + int(led.bytes_read_total)
-        out["bytes_written_total"] = out.get("bytes_written_total", 0) + int(led.bytes_written_total)
-        out["blocks_read"] = out.get("blocks_read", 0) + int(led.blocks_read)
-        out["blocks_written"] = out.get("blocks_written", 0) + int(led.blocks_written)
-        out["move_time_ms"] = out.get("move_time_ms", 0.0) + float(led.move_time_total_ms)
-        out["syscalls"] = {
-            k: out.get("syscalls", {}).get(k, 0) + int(v)
-            for k, v in dict(getattr(led, "syscalls", {})).items()
-        }
-        x2c_reads = getattr(cache, "x2c_reads", None)
-        if x2c_reads:
-            out["x2c_read_sizes"] = x2c_reads["read_sizes"][-4096:]
-            out["x2c_fallbacks"] = out.get("x2c_fallbacks", 0) + int(x2c_reads["fallbacks"])
-        copies = getattr(cache, "x2c_copies", None)
-        if copies:
-            for key, value in copies.items():
-                out[key] = out.get(key, 0) + int(value)
-        extra = getattr(cache, "x2c_extra", None)
-        if extra:
-            out.setdefault("x2c_extra", []).append(extra)
-    return out
+def summarize(runs, controls, warm_exact):
+    exact = warm_exact and all(r['exact'] for r in runs)
+    honest = all(r['ledger']['honesty_ok'] for r in runs + controls)
+    complete = all(not r['dropped'] and not r['ledger']['io'].get('sync_failed')
+                   and not r['ledger']['io'].get('advice_failed') for r in runs + controls)
+    mr, tpr = [accounting._bootstrap_median_ci([r[k] for r in runs], BOOTSTRAP_SAMPLES)
+               for k in ('mr', 'tpr')]
+    passed = (exact and honest and complete and mr['point'] >= MR_MIN and tpr['point'] >= TPR_MIN
+              and runs[0]['arm'] != 'X2C-RESTORE-oracle')
+    return dict(mr=mr, tpr=tpr, exact=exact, honest=honest, complete=complete,
+                simultaneous_90_90=passed, runs=runs)
 
 
-def _correctness(t0_run: Dict[str, Any], arm_run: Dict[str, Any]) -> Dict[str, Any]:
-    t0 = t0_run["continuations"]
-    got = arm_run["continuations"]
-    mismatches: List[Dict[str, Any]] = []
-    positions = 0
-    matches = 0
-    for sid, ref in t0.items():
-        cand = got.get(sid, [])
-        if len(ref) != len(cand):
-            mismatches.append({"session": sid, "reason": "length", "ref": len(ref), "got": len(cand)})
-            continue
-        for i, (a, b) in enumerate(zip(ref, cand)):
-            positions += 1
-            if a == b:
-                matches += 1
-            else:
-                mismatches.append({"session": sid, "index": i, "ref": a, "got": b})
-                break
-    return {
-        "exact_greedy_match": not mismatches and positions > 0,
-        "positions_compared": positions,
-        "positions_matched": matches,
-        "mismatch_count": len(mismatches),
-        "mismatches": mismatches[:10],
-    }
-
-
-def _cell_row(arm: str, trace: Dict[str, Any], arm_runs: List[Dict[str, Any]],
-              t0_runs: List[Dict[str, Any]]) -> Dict[str, Any]:
-    per_repeat = []
-    correctness_ok = True
-    for idx, (arm_run, t0_run) in enumerate(zip(arm_runs, t0_runs)):
-        corr = _correctness(t0_run, arm_run)
-        correctness_ok = correctness_ok and corr["exact_greedy_match"]
-        per_repeat.append(
-            {
-                "repeat": idx,
-                "tpr": arm_run["useful_output_tokens_per_s"] / t0_run["useful_output_tokens_per_s"]
-                if t0_run["useful_output_tokens_per_s"] > 0 else float("nan"),
-                "arm_useful_tps": arm_run["useful_output_tokens_per_s"],
-                "t0_useful_tps": t0_run["useful_output_tokens_per_s"],
-                "correctness": corr,
-            }
-        )
-    t0_tps = [r["useful_output_tokens_per_s"] for r in t0_runs]
-    arm_tps = [r["useful_output_tokens_per_s"] for r in arm_runs]
-    paired = accounting.paired_ratio(arm_tps, t0_tps, samples=BOOTSTRAP_SAMPLES)
-    t0_ledger = t0_runs[len(t0_runs) // 2]["ledger"]
-    arm_ledger = arm_runs[len(arm_runs) // 2]["ledger"]
-    mr = accounting.memory_reduction(arm_ledger["host_footprint_bytes"], t0_ledger["host_footprint_bytes"])
-    exact = bool(ALL_CANDIDATES.get(arm, {}).get("exact", True))
-    passes = bool(
-        exact
-        and correctness_ok
-        and mr["mr"] >= MR_MIN
-        and paired["median_ratio"]["point"] >= TPR_MIN
-        and arm_ledger["honesty_ok"]
-        and all(r["completion_rate"] >= 1.0 for r in arm_runs)
-    )
-    return {
-        "cell": trace["cell"],
-        "arm": arm,
-        "exact_mode": exact,
-        "repeats": len(arm_runs),
-        "mr": mr,
-        "tpr": paired,
-        "correctness": {
-            "exact_greedy_match_all_repeats": correctness_ok,
-            "per_repeat": [r["correctness"] for r in per_repeat],
-        },
-        "latency_ms": {
-            "ttft": accounting.summary([x["ttft_ms"] for r in arm_runs for x in r["per_activation_ttft"]]),
-            "inter_token": arm_runs[len(arm_runs) // 2]["inter_token_ms"],
-        },
-        "throughput": {
-            "arm_useful_tps": accounting.summary(arm_tps),
-            "t0_useful_tps": accounting.summary(t0_tps),
-            "prefill_tokens_per_s": accounting.summary([r["prefill_tokens_per_s"] for r in arm_runs]),
-            "decode_tokens_per_s": accounting.summary([r["decode_tokens_per_s"] for r in arm_runs]),
-        },
-        "completion_rate_min": min(r["completion_rate"] for r in arm_runs),
-        "dropped_requests_max": max(r["dropped_requests"] for r in arm_runs),
-        "ledger_arm": arm_ledger,
-        "ledger_t0": t0_ledger,
-        "honesty_ok": arm_ledger["honesty_ok"],
-        "simultaneous_90_90": passes,
-        "per_repeat": per_repeat,
-        "manager_stats": arm_runs[len(arm_runs) // 2]["manager_stats"],
-    }
-
-
-def run_cell(cell: str, arms: Sequence[str], repeats: int = PAIRED_REPEATS,
-             warmups: int = WARMUP_RUNS, verbose: bool = True) -> Dict[str, Any]:
+def run_cell(cell, arms, verbose=True):
     trace = load_trace(cell)
     model = build_model(trace)
-    finger = model_fingerprint(model)
-    arm_runs: Dict[str, List[Dict[str, Any]]] = {a: [] for a in arms}
-    t0_runs: List[Dict[str, Any]] = []
-    total = warmups + repeats
-    for rep in range(total):
-        order = ["T0", *arms] if rep % 2 == 0 else [*arms, "T0"]
-        run_t0: Optional[Dict[str, Any]] = None
-        current: Dict[str, Any] = {}
-        for arm in order:
-            run = run_trace_arm(trace, arm, model)
-            if arm == "T0":
-                run_t0 = run
-            else:
-                current[arm] = run
+    runs = {a: [] for a in arms}
+    warm = dict.fromkeys(arms, True)
+    orders = []
+    for rep in range(WARMUP_RUNS + PAIRED_REPEATS):
+        order = [a for a in arms if a != 'T0']
+        random.Random(trace['seed'] + rep).shuffle(order)
+        order.insert(len(order) if rep % 2 else 0, 'T0')
+        orders.append(order)
+        current = {}
+        for a in order:
+            r = current[a] = run_trace_arm(trace, a, model)
             if verbose:
-                print(f"    {cell} rep {rep + 1}/{total} {arm} tps={run['useful_output_tokens_per_s']:.2f} "
-                      f"elapsed={run['elapsed_s']:.4f}s", flush=True)
-        if rep < warmups:
-            continue
-        assert run_t0 is not None
-        t0_runs.append(run_t0)
-        for arm in arms:
-            arm_runs[arm].append(current[arm])
-    rows = {arm: _cell_row(arm, trace, arm_runs[arm], t0_runs) for arm in arms}
-    return {
-        "cell": cell,
-        "trace": {k: v for k, v in trace.items() if k not in ("sessions", "decode_schedule")},
-        "model_fingerprint": finger,
-        "repeats": repeats,
-        "warmups_excluded": warmups,
-        "rows": rows,
-        "t0_reference": {
-            "useful_tps_mean": sum(r["useful_output_tokens_per_s"] for r in t0_runs) / len(t0_runs),
-            "ledger": t0_runs[len(t0_runs) // 2]["ledger"],
-            "continuation_sessions": len(t0_runs[0]["continuations"]),
-        },
-    }
+                print(cell, rep, a, round(r['useful_tps'], 2), json.dumps(r['ledger']), flush=True)
+        ref = current['T0'].copy()
+        for a, r in current.items():
+            compare(ref, r, trace['expected_output_tokens'])
+            if rep < WARMUP_RUNS:
+                warm[a] &= r['exact']
+            else:
+                runs[a].append(r)
+    return dict(trace={k: v for k, v in trace.items() if k not in ('sessions', 'decode_schedule')},
+                model_fingerprint=model_fingerprint(model), orders=orders,
+                rows={a: summarize(runs[a], runs['T0'], warm[a]) for a in arms})
 
 
-def run_suite(cells: Sequence[str] = CELLS, arms: Sequence[str] = tuple(PHASE1),
-              repeats: int = PAIRED_REPEATS, warmups: int = WARMUP_RUNS,
-              verbose: bool = True) -> Dict[str, Any]:
-    results: Dict[str, Any] = {
-        "schema_version": SCHEMA_VERSION,
-        "experiment_name": EXPERIMENT_NAME,
-        "gate": {"mr_min": MR_MIN, "tpr_min": TPR_MIN, "per_cell_simultaneous": True},
-        "repeats": repeats,
-        "warmups_excluded": warmups,
-        "cells": {},
-    }
-    for cell in cells:
-        if verbose:
-            print(f"  running {cell} for {len(arms)} arms x {repeats} paired repeats", flush=True)
-        results["cells"][cell] = run_cell(cell, arms, repeats=repeats, warmups=warmups, verbose=verbose)
+def run_suite(path, phase=1):
+    torch.set_num_threads(1)
+    # Some mounts return all-zero mincore even for a freshly written hot file.
+    with tempfile.NamedTemporaryFile() as f:
+        f.write(b'x' * 16384)
+        f.flush()
+        os.fdatasync(f.fileno())
+        hot, _ = accounting.resident_file_pages(f.name)
+        if hot < 16384:
+            raise RuntimeError('mincore calibration failed; choose a measurable TMPDIR')
+        advised = accounting.fadvise_dontneed(f.fileno())
+        after, _ = accounting.resident_file_pages(f.name)
+    arms = ['T0', 'TALLX1'] + (list(PHASE1) if phase else [])
+    results = dict(schema=SCHEMA_VERSION, experiment=EXPERIMENT_NAME, phase=phase,
+                   device='CPU tiny only; GPU unverified', torch=torch.__version__,
+                   python=platform.python_version(), threads=1, seed=20261215,
+                   repeats=PAIRED_REPEATS, warmups_excluded=WARMUP_RUNS,
+                   probe=dict(directory=tempfile.gettempdir(), hot=hot, advised=advised,
+                              after=after, direct=accounting.probe_o_direct(tempfile.gettempdir())),
+                   denominator='T0 full host footprint at the same measure_step, paired repeat',
+                   gate=dict(mr=MR_MIN, tpr=TPR_MIN, per_cell=True), cells={})
+    for cell in CELLS:
+        results['cells'][cell] = run_cell(cell, arms)
+        accounting.atomic_write_json(path, results)
     return results

@@ -12,24 +12,19 @@ Page cache attribution is measured per cold file with ``mincore(2)``: a page
 that is resident in the file mapping is attributable to DDM.  The
 ``X2C-IO-COLD`` path requests ``POSIX_FADV_DONTNEED`` after every write *and*
 read, so its attributable page cache is expected to be ~0; the ledger records
-the measured value rather than assuming it.  A system-wide ``/proc/meminfo``
-Cached delta is recorded as an informational cross-check only (it is noisy on
-a shared box).
+the measured value rather than assuming it.
 """
 from __future__ import annotations
 
 import ctypes
 import json
-import math
+import collections
 import mmap
 import os
 import sys
 import threading
-import time
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-# ``torch`` is only needed for the bootstrap helper; accounting itself is
-# torch-free so the ledger tests can run without the heavy runtime.
 def _bootstrap_median_ci(values: Sequence[float], samples: int = 10_000, seed: int = 0) -> Dict[str, float]:
     """Percentile bootstrap 95% CI of the median (torch-free, deterministic)."""
     if not values:
@@ -86,47 +81,15 @@ def paired_ratio(arm: Sequence[float], base: Sequence[float], samples: int = 10_
 
 
 # ---------------------------------------------------------------------------
-# Process memory (psutil is optional; /proc is the source of truth)
-# ---------------------------------------------------------------------------
-def _proc_status() -> Dict[str, int]:
-    out: Dict[str, int] = {}
-    try:
-        with open("/proc/self/status", "r", encoding="utf-8") as fh:
-            for line in fh:
-                if line.startswith(("VmRSS:", "RssAnon:", "RssFile:", "RssShmem:", "VmHWM:", "VmSize:")):
-                    key, val = line.split(":", 1)
-                    out[key] = int(val.strip().split()[0]) * 1024
-    except OSError:
-        pass
-    return out
-
-
-def _pss_bytes() -> Optional[int]:
-    try:
-        with open("/proc/self/smaps_rollup", "r", encoding="utf-8") as fh:
-            for line in fh:
-                if line.startswith("Pss:"):
-                    return int(line.split(":", 1)[1].strip().split()[0]) * 1024
-    except OSError:
-        return None
-    return None
-
-
-def process_memory() -> Dict[str, Optional[int]]:
-    """Current RSS/PSS and the kernel's high-water mark for this process."""
-    st = _proc_status()
-    return {
-        "rss_bytes": st.get("VmRSS"),
-        "rss_peak_bytes": st.get("VmHWM"),
-        "rss_anon_bytes": st.get("RssAnon"),
-        "rss_file_bytes": st.get("RssFile"),
-        "rss_shmem_bytes": st.get("RssShmem"),
-        "pss_bytes": _pss_bytes(),
-    }
+# Import lazily to keep the pure arithmetic and trace checks torch-free.
+def process_memory() -> Dict[str, int]:
+    import psutil
+    info = psutil.Process().memory_full_info()
+    return {"rss_bytes": info.rss, "pss_bytes": info.pss}
 
 
 class RSSSampler:
-    """Background peak-RSS/PSS sampler (psutil-equivalent, torch-free)."""
+    """Background peak-RSS/PSS sampler (psutil, torch-free)."""
 
     def __init__(self, interval_s: float = 0.002) -> None:
         self.interval_s = float(interval_s)
@@ -178,38 +141,17 @@ def resident_file_pages(path: str) -> Tuple[int, int]:
     Only pages of this specific file are counted, so the result is the page
     cache *attributable to DDM* rather than a noisy system-wide delta.
     """
-    try:
-        size = os.path.getsize(path)
-    except OSError:
-        return 0, 0
-    if size <= 0:
+    size = os.path.getsize(path)
+    if not size:
         return 0, 0
     page = os.sysconf("SC_PAGE_SIZE")
-    n_pages = (size + page - 1) // page
-    try:
-        fd = os.open(path, os.O_RDONLY)
-    except OSError:
-        return 0, size
-    try:
-        try:
-            mm = mmap.mmap(fd, size, access=mmap.ACCESS_COPY)
-        except (OSError, ValueError):
-            return 0, size
-        try:
-            buf = (ctypes.c_ubyte * n_pages)()
-            addr = ctypes.addressof(ctypes.c_char.from_buffer(mm))
-            libc = _libc()
-            libc.mincore.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_ubyte)]
-            libc.mincore.restype = ctypes.c_int
-            rc = libc.mincore(ctypes.c_void_p(addr), ctypes.c_size_t(size), buf)
-            if rc != 0:
-                return 0, size
-            resident = sum(1 for i in range(n_pages) if buf[i] & 1) * page
-            return min(resident, size), size
-        finally:
-            mm.close()
-    finally:
-        os.close(fd)
+    n = (size + page - 1) // page
+    with open(path, "rb") as f, mmap.mmap(f.fileno(), size, access=mmap.ACCESS_COPY) as mm:
+        buf = (ctypes.c_ubyte * n)()
+        addr = ctypes.addressof(ctypes.c_char.from_buffer(mm))
+        if _libc().mincore(ctypes.c_void_p(addr), ctypes.c_size_t(size), buf):
+            raise OSError(ctypes.get_errno(), "mincore failed")
+        return sum(b & 1 for b in buf) * page, size
 
 
 def fadvise_dontneed(fd: int, offset: int = 0, length: int = 0) -> bool:
@@ -236,7 +178,10 @@ def probe_o_direct(directory: str) -> Dict[str, Any]:
         mm.write(b"\x00" * 4096)
         mm.seek(0)
         written = os.write(fd, mm)
-        result["supported"] = written == 4096
+        read = os.preadv(fd, [mm], 0)
+        mm.close()
+        result["supported"] = written == read == 4096
+        result["read_bytes"] = read
         if written != 4096:
             result["error"] = f"short write {written}"
     except OSError as exc:
@@ -257,27 +202,27 @@ def probe_o_direct(directory: str) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Metadata / allocator-slack estimation
 # ---------------------------------------------------------------------------
-def deep_sizeof(obj: Any, seen: Optional[set] = None, depth: int = 0, max_depth: int = 6) -> int:
-    """Approximate retained Python-heap bytes for DDM metadata structures.
+def metadata_size(root, exclude=()):
+    """Estimate Python heap incl. tables, logs and queues; charge storage separately."""
+    seen = {id(x) for x in exclude}
 
-    Used for metadata/index/page-table accounting (ledger events, session
-    tables, block tables).  It is an estimate, labeled as such; the RSS-based
-    allocator-slack line keeps the ledger honest about what it misses.
-    """
-    if seen is None:
-        seen = set()
-    if id(obj) in seen or depth > max_depth:
-        return 0
-    seen.add(id(obj))
-    total = sys.getsizeof(obj)
-    if isinstance(obj, dict):
-        for k, v in obj.items():
-            total += deep_sizeof(k, seen, depth + 1, max_depth)
-            total += deep_sizeof(v, seen, depth + 1, max_depth)
-    elif isinstance(obj, (list, tuple, set, frozenset)):
-        for v in obj:
-            total += deep_sizeof(v, seen, depth + 1, max_depth)
-    return total
+    def visit(obj):
+        if id(obj) in seen:
+            return 0
+        seen.add(id(obj))
+        size = sys.getsizeof(obj)
+        if isinstance(obj, bytearray):
+            return size - len(obj)
+        if isinstance(obj, dict):
+            return size + sum(visit(k) + visit(v) for k, v in obj.items())
+        if isinstance(obj, (list, tuple, set, frozenset, collections.deque)):
+            return size + sum(map(visit, obj))
+        if (type(obj).__module__.startswith(("experiments.", "model.cache", "queue"))
+                and hasattr(obj, "__dict__")):
+            return size + visit(vars(obj))
+        return size
+
+    return visit(root)
 
 
 class MemoryLedger:
@@ -331,7 +276,7 @@ class MemoryLedger:
     def host_footprint_bytes(self) -> int:
         return self.accounted_bytes + self.allocator_slack_bytes
 
-    def finalize_slack(self, baseline_rss_bytes: int, threshold_bytes: int) -> None:
+    def finalize_slack(self, baseline_rss_bytes: int, threshold_bytes: int, snapshot=None) -> None:
         """Reconcile measured RSS delta with accounted DDM bytes.
 
         ``allocator_slack = max(0, (RSS - baseline) - accounted)``.  A large
@@ -339,10 +284,10 @@ class MemoryLedger:
         cold-file pages; a positive residual above ``threshold_bytes`` means
         memory was freed into an uncounted place and the MR is not honest.
         """
-        self.rss_bytes = process_memory().get("rss_bytes")
-        self.pss_bytes = process_memory().get("pss_bytes")
+        pm = snapshot or process_memory()
+        self.rss_bytes, self.pss_bytes = pm["rss_bytes"], pm["pss_bytes"]
         measured = max(0, int(self.rss_bytes or 0) - int(baseline_rss_bytes))
-        residual = measured - self.accounted_bytes
+        residual = measured - (self.accounted_bytes - self.page_cache_attributable_bytes)
         self.allocator_slack_bytes = max(0, residual)
         self.extra["rss_delta_bytes"] = measured
         self.extra["residual_unaccounted_bytes"] = residual
@@ -361,6 +306,7 @@ class MemoryLedger:
             "resident_kv_cold_bytes": self.resident_kv_cold_bytes,
             "resident_kv_total_bytes": self.resident_kv_bytes,
             "staging_capacity_bytes": self.staging_capacity_bytes,
+            "pinned_bytes": 0,
             "staging_transient_peak_bytes": self.staging_transient_peak_bytes,
             "metadata_bytes": self.metadata_bytes,
             "compression_scratch_bytes": self.compression_scratch_bytes,
@@ -399,7 +345,7 @@ def atomic_write_json(path: str, obj: Any) -> None:
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump(obj, fh, indent=2, sort_keys=False)
+        json.dump(obj, fh, allow_nan=False, separators=(",", ":"))
         fh.write("\n")
     os.replace(tmp, path)
 
