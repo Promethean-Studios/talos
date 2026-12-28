@@ -9,12 +9,15 @@ verify and benchmark.
 """
 from __future__ import annotations
 
-from typing import List, Optional, Tuple
+from typing import TYPE_CHECKING, List, Optional, Tuple
 
 import torch
 
 from model import TalosGPT
 from model.cache import KVCache
+
+if TYPE_CHECKING:
+    from ddm.tallx2 import Tallx2KVCache
 
 __all__ = [
     "prefill",
@@ -61,7 +64,7 @@ def prefill(
 
 def decode_step(
     model: TalosGPT,
-    cache: KVCache,
+    cache: KVCache | Tallx2KVCache,
     token: torch.Tensor,
     position: int,
 ) -> torch.Tensor:
@@ -69,7 +72,8 @@ def decode_step(
 
     Args:
         model: The same ``TalosGPT`` that produced ``cache``.
-        cache: Running KV cache (from :func:`prefill` or the previous step).
+        cache: Running cache from :func:`prefill`, ``Tallx2Pool.prefill()``,
+            or the previous step.
         token: ``(batch, 1)`` token ids.
         position: Absolute position of ``token`` in the sequence (the cache's
             current length when generation continues from the cache).

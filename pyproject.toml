@@ -36,7 +36,7 @@ talos-tiny = "scripts.cli:main"
 talos-configs = "configs.compute:main"
 
 [tool.setuptools.packages.find]
-include = ["model*", "configs*", "utils*", "promethean*"]
+include = ["model*", "configs*", "utils*", "promethean*", "inference", "ddm", "data", "tokenizer"]
 
 [tool.setuptools.package-data]
 promethean = ["art/*.txt"]

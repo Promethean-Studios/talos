@@ -217,7 +217,7 @@ def metadata_size(root, exclude=()):
             return size + sum(visit(k) + visit(v) for k, v in obj.items())
         if isinstance(obj, (list, tuple, set, frozenset, collections.deque)):
             return size + sum(map(visit, obj))
-        if (type(obj).__module__.startswith(("experiments.", "model.cache", "queue"))
+        if (type(obj).__module__.startswith(("experiments.", "model.cache", "ddm.tallx2", "queue"))
                 and hasattr(obj, "__dict__")):
             return size + visit(vars(obj))
         return size

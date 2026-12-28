@@ -1,6 +1,6 @@
 """DDM — Dynamic Data Management research tooling for Talos.
 
-Standalone, **torch-free** package: everything here runs on a plain CPU box with
+The data tools and package import remain **torch-free**; they run with
 ``numpy`` (and, optionally, ``datasets``/``pyarrow`` for real-text sampling and
 parquet input). Nothing in this package is imported by the training path, and
 nothing here touches the frozen corpus-preparation path
@@ -8,6 +8,8 @@ nothing here touches the frozen corpus-preparation path
 
 Modules
 -------
+``ddm.tallx2``
+    Exact prefix sharing and copy-on-write KV sessions (inference requires torch).
 ``ddm.hygiene``
     Deterministic, resumable text-hygiene pipeline: stable content-hash document
     IDs, exact + near de-duplication (reusing ``data.dedup``), contamination
