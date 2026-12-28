@@ -37,7 +37,7 @@ from experiments.x2c import (
     WARMUP_RUNS,
 )
 from experiments.x2c import accounting
-from experiments.x2c.candidates import PHASE1, build_arm
+from experiments.x2c.candidates import PHASE1, PHASE2, build_arm
 from experiments.x2c.traces import load_trace
 
 
@@ -151,16 +151,20 @@ def run_trace_arm(trace, arm, model):
 def compare(ref, run, expected):
     truth, got = ref['outputs'], run.pop('outputs')
     matched = sum(a == b for sid, seq in truth.items() for a, b in zip(seq, got.get(sid, [])))
-    run.update(matched=matched, exact=truth == got and matched == expected)
+    equal = truth == got and matched == expected
+    approximate = not PHASE2.get(run['arm'], {}).get('exact', True)
+    run.update(matched=matched, match_rate=matched / expected, approximate=approximate,
+               exact=equal and not approximate)
     run['mr'] = accounting.memory_reduction(run['ledger']['host_footprint_bytes'],
                                             ref['ledger']['host_footprint_bytes'])['mr']
     run['tpr'] = run['useful_tps'] / ref['useful_tps']
-    if not run['exact']:
+    if not equal:
         run['mismatch_sessions'] = [k for k in truth if truth[k] != got.get(k)]
 
 
 def summarize(runs, controls, warm_exact):
-    exact = warm_exact and all(r['exact'] for r in runs)
+    approximate = not PHASE2.get(runs[0]['arm'], {}).get('exact', True)
+    exact = not approximate and warm_exact and all(r['exact'] for r in runs)
     honest = all(r['ledger']['honesty_ok'] for r in runs + controls)
     complete = all(not r['dropped'] and not r['ledger']['io'].get('sync_failed')
                    and not r['ledger']['io'].get('advice_failed') for r in runs + controls)
@@ -168,7 +172,7 @@ def summarize(runs, controls, warm_exact):
                for k in ('mr', 'tpr')]
     passed = (exact and honest and complete and mr['point'] >= MR_MIN and tpr['point'] >= TPR_MIN
               and runs[0]['arm'] != 'X2C-RESTORE-oracle')
-    return dict(mr=mr, tpr=tpr, exact=exact, honest=honest, complete=complete,
+    return dict(mr=mr, tpr=tpr, approximate=approximate, exact=exact, honest=honest, complete=complete,
                 simultaneous_90_90=passed, runs=runs)
 
 
@@ -195,12 +199,18 @@ def run_cell(cell, arms, verbose=True):
                 warm[a] &= r['exact']
             else:
                 runs[a].append(r)
+    rows = {a: summarize(runs[a], runs['T0'], warm[a]) for a in arms}
+    if 'X2C-Q8' in arms:
+        from experiments.x2c.q8 import quality_probe
+        rows['X2C-Q8']['untimed_quality'] = quality_probe(model, trace)
     return dict(trace={k: v for k, v in trace.items() if k not in ('sessions', 'decode_schedule')},
                 model_fingerprint=model_fingerprint(model), orders=orders,
-                rows={a: summarize(runs[a], runs['T0'], warm[a]) for a in arms})
+                rows=rows)
 
 
-def run_suite(path, phase=1):
+def run_suite(path, phase=1, *, approximate=False):
+    if approximate and phase != 2:
+        raise ValueError('approximation is Phase 2 only')
     torch.set_num_threads(1)
     # Some mounts return all-zero mincore even for a freshly written hot file.
     with tempfile.NamedTemporaryFile() as f:
@@ -212,8 +222,13 @@ def run_suite(path, phase=1):
             raise RuntimeError('mincore calibration failed; choose a measurable TMPDIR')
         advised = accounting.fadvise_dontneed(f.fileno())
         after, _ = accounting.resident_file_pages(f.name)
-    arms = ['T0', 'TALLX1'] + (list(PHASE1) if phase else [])
-    results = dict(schema=SCHEMA_VERSION, experiment=EXPERIMENT_NAME, phase=phase,
+    arms = ['T0', 'TALLX1']
+    if phase == 1:
+        arms.extend(PHASE1)
+    elif phase == 2:
+        arms.extend(a for a, spec in PHASE2.items() if spec['exact'] or approximate)
+    results = dict(schema=SCHEMA_VERSION, experiment='talos-x2c-phase2' if phase == 2 else EXPERIMENT_NAME,
+                   phase=phase, approximate_opt_in=approximate,
                    device='CPU tiny only; GPU unverified', torch=torch.__version__,
                    python=platform.python_version(), threads=1, seed=20261215,
                    repeats=PAIRED_REPEATS, warmups_excluded=WARMUP_RUNS,
