@@ -236,6 +236,93 @@ Expect incoherent text from the 254K model — the point of that run is a
 deterministic config → data → train → checkpoint → eval → generate loop, not
 language quality.
 
+## TALLX2 (PFX-COW) — exact inference cache
+
+Use TALLX2 when multiple live prompts start with the same tokens, or when you
+want to branch a generation. It shares immutable KV blocks in memory and gives
+each writer its own storage on divergence. This is a **functional release, not
+90/90 qualification**. The default resident cache, TALL and TALLX1 are unchanged.
+
+### Try it on CPU
+
+Use Python 3.10+ in a virtual environment. Before merge, add
+`--branch ddm/ship-tallx2-pfx-cow` to `git clone`.
+
+```sh
+git clone https://github.com/Promethean-Studios/talos.git
+cd talos
+python -m pip install -e .
+python examples/tallx2_quickstart.py
+```
+
+The [worked example](examples/tallx2_quickstart.py) runs real inference on the
+randomly initialized 254,272-parameter tiny preset, not a trained chatbot. Two
+prompts share five tokens (a four-token block and a one-token block), then the
+second session forks. On a clean clone of `876ac64` with Python 3.12.3 and
+PyTorch 2.15.0+cpu, the four greedy IDs were `[270, 610, 505, 319]` and
+`[517, 752, 515, 30]`. The run recorded **2 prefix block hits**, next IDs 870
+and 929 after branches 8 and 9, and **0 live blocks** after release.
+
+### Enable on your model
+
+Create one pool per fixed `model.eval()` instance. Reuse it for overlapping
+sessions; serialize calls. Each `prompt` is a `[1, length]` token tensor on the
+model device. This example keys the first five tokens:
+
+```python
+import torch
+from ddm.tallx2 import Tallx2Pool
+from inference import decode_step
+
+pool = Tallx2Pool(model, prefix_len=5)
+with torch.no_grad():
+    logits, cache = pool.prefill(prompt)
+    try:
+        token = logits[:, -1].argmax(-1, keepdim=True)
+        logits = decode_step(model, cache, token, cache.length)
+    finally:
+        cache.release_session()
+```
+
+| `Tallx2Pool` option | Default | Meaning |
+|---|---:|---|
+| `block_size` | 64 | Maximum tokens per block. Decode allocates private blocks on demand, capped by remaining context. |
+| `prefix_len` | 0 | Number of leading tokens to key, overridable per `prefill`. Zero explicitly uses resident `KVCache` (`cache.is_resident`). |
+| `max_shared_blocks` | 1024 | Pool limit on sealed blocks, including forks. Overflow raises `MemoryError`, not a silent fallback. Not a total RAM limit. |
+| `exact` | `True` | Only exact mode is supported; `False` raises `ValueError`. |
+
+A cumulative SHA-256 of token IDs locates a block. Only byte-identical K/V
+can share it; mismatches stay private. `child = cache.fork()` seals a keyed
+session's history, including partial blocks, and increments references without
+copying the history. Call `release_session()` on **each** session, including
+children, even on errors. The last release removes the block and its index
+entry. `pool.stats()` reports `live_blocks`, `shared_blocks` (sealed),
+`multi_owner_blocks`, `private_blocks`, `references`, cumulative `freed_blocks`,
+`resident_sessions`, allocated KV bytes (`kv_bytes`) and allocation bounds.
+
+### Measured against resident T0 — tiny CPU only
+
+| Phase 1 trace | Host memory reduction | Throughput retained | Greedy match |
+|---|---:|---:|---:|
+| W3 prefix-heavy (16 keyed) | 71.65% | 85.09% | 512/512 per repeat |
+| W4 mixed (16 keyed, 20 resident) | 32.91% | 89.90% | 768/768 per repeat |
+
+These are paired medians for the **public API**, not the earlier experimental
+candidate. One CPU thread, fp32, two excluded warmups and five alternating
+pairs per trace. Memory reduction is `1 − TALLX2/T0` using the full host ledger
+at the same trace step, not peak process RSS. Throughput is the ratio of useful
+output tokens/s including prefill and decode. All measured pairs completed,
+passed ledger reconciliation and matched every greedy token. Neither cell met
+both 90% thresholds; full qualification remains a separate program.
+
+The cache trades speed for retained memory: each new prompt still uses full
+resident prefill to preserve numerical behavior, and decode materializes dense
+K/V per layer. Forking reuses existing history without a second prefill. Only
+batch-one, single-token decode is supported. GPU and Argo-1B are unverified.
+See [paired runs, ledgers and confidence intervals](benchmarks/tallx2-release.json).
+To replay from the clone, install `psutil` and run
+`python -m experiments.x2c.tallx2 > results-tallx2.json`.
+
 ## Repository layout
 
 ```text
