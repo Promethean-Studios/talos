@@ -159,7 +159,23 @@ PHASE1: Dict[str, Dict[str, Any]] = {
     },
 }
 
-ALL_CANDIDATES: Dict[str, Dict[str, Any]] = {**PHASE0_ARMS, **PHASE1}
+PHASE2 = {
+    'X2C-COLD-COMP': dict(bank='C1+C6', exact=True, policy='zlib/raw idle spill'),
+    'X2C-ADMIT-2': dict(bank='E3', exact=True, policy='tier budgets / LRU control'),
+    'X2C-E2': dict(bank='E2', exact=True, policy='cost-weighted reuse vs LRU'),
+    'X2C-A4': dict(bank='A4', exact=True, policy='quota and renewable idle lease'),
+    'X2C-E5': dict(bank='E5', exact=True, policy='pressure-driven warm target'),
+    'X2C-Q8': dict(bank='C2+C3', exact=False, policy='approximate int8 host KV'),
+    'X2C-D4': dict(bank='D4', exact=True, policy='bounded dispatch-order read ahead'),
+}
+
+PHASE2B = {
+    'X2C-D4': PHASE2['X2C-D4'],
+    'X2C-D4+A4': dict(bank='D4+A4', exact=True, policy='dispatch-order read ahead with A4 leases'),
+    'X2C-A4': PHASE2['X2C-A4'],
+}
+
+ALL_CANDIDATES: Dict[str, Dict[str, Any]] = {**PHASE0_ARMS, **PHASE1, **PHASE2, **PHASE2B}
 
 
 def build_arm(name: str, model: Any) -> Any:
@@ -176,6 +192,19 @@ def build_arm(name: str, model: Any) -> Any:
         from experiments.x2c.tallx2 import PublicCacheManager
 
         return PublicCacheManager(model)
+    if name == 'X2C-Q8':
+        from experiments.x2c.q8 import Q8Manager
+        return Q8Manager(model)
+    if name == 'X2C-D4+A4':
+        from experiments.x2c.policies import ScheduledLeaseManager
+        return ScheduledLeaseManager(model)
+    if name in PHASE2:
+        from experiments.x2c.cold import ColdCompressionManager
+        from experiments.x2c.policies import (BudgetManager, UtilityManager, LeaseManager,
+                                              PressureManager, SchedulerManager)
+        managers = (ColdCompressionManager, BudgetManager, UtilityManager, LeaseManager,
+                    PressureManager, SchedulerManager)
+        return {m.candidate: m for m in managers}[name](model)
     spec = PHASE1.get(name)
     if spec is None:
         raise ValueError(f"unknown arm {name!r}")
