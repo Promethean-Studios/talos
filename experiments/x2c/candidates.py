@@ -169,7 +169,13 @@ PHASE2 = {
     'X2C-D4': dict(bank='D4', exact=True, policy='bounded dispatch-order read ahead'),
 }
 
-ALL_CANDIDATES: Dict[str, Dict[str, Any]] = {**PHASE0_ARMS, **PHASE1, **PHASE2}
+PHASE2B = {
+    'X2C-D4': PHASE2['X2C-D4'],
+    'X2C-D4+A4': dict(bank='D4+A4', exact=True, policy='dispatch-order read ahead with A4 leases'),
+    'X2C-A4': PHASE2['X2C-A4'],
+}
+
+ALL_CANDIDATES: Dict[str, Dict[str, Any]] = {**PHASE0_ARMS, **PHASE1, **PHASE2, **PHASE2B}
 
 
 def build_arm(name: str, model: Any) -> Any:
@@ -189,6 +195,9 @@ def build_arm(name: str, model: Any) -> Any:
     if name == 'X2C-Q8':
         from experiments.x2c.q8 import Q8Manager
         return Q8Manager(model)
+    if name == 'X2C-D4+A4':
+        from experiments.x2c.policies import ScheduledLeaseManager
+        return ScheduledLeaseManager(model)
     if name in PHASE2:
         from experiments.x2c.cold import ColdCompressionManager
         from experiments.x2c.policies import (BudgetManager, UtilityManager, LeaseManager,

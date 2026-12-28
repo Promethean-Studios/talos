@@ -179,3 +179,18 @@ class SchedulerManager(IdleEvictionManager):
             raise ValueError('dispatcher order changed')
         self.fill()
         return super().forward(sid, ids)
+
+
+class ScheduledLeaseManager(SchedulerManager, LeaseManager):
+    """D4 dispatch (begin_step/forward) over unchanged A4 restore and expiry.
+
+    Both parents share one IdleEvictionManager: one cold index, worker and
+    pending map. D4 only queues current jobs, so all reads must be consumed
+    before A4 can expire any leases or the harness can take a snapshot.
+    """
+    candidate = 'X2C-D4+A4'
+
+    def end_step(self):
+        if self.queue or self.pending:
+            raise RuntimeError('unfinished D4 dispatch at A4 lease boundary')
+        super().end_step()

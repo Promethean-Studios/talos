@@ -37,7 +37,7 @@ from experiments.x2c import (
     WARMUP_RUNS,
 )
 from experiments.x2c import accounting
-from experiments.x2c.candidates import PHASE1, PHASE2, build_arm
+from experiments.x2c.candidates import PHASE1, PHASE2, PHASE2B, build_arm
 from experiments.x2c.traces import load_trace
 
 
@@ -227,7 +227,10 @@ def run_suite(path, phase=1, *, approximate=False):
         arms.extend(PHASE1)
     elif phase == 2:
         arms.extend(a for a, spec in PHASE2.items() if spec['exact'] or approximate)
-    results = dict(schema=SCHEMA_VERSION, experiment='talos-x2c-phase2' if phase == 2 else EXPERIMENT_NAME,
+    elif phase == '2b':
+        arms.extend(PHASE2B)
+    experiment = f'talos-x2c-phase{phase}' if phase in (2, '2b') else EXPERIMENT_NAME
+    results = dict(schema=SCHEMA_VERSION, experiment=experiment,
                    phase=phase, approximate_opt_in=approximate,
                    device='CPU tiny only; GPU unverified', torch=torch.__version__,
                    python=platform.python_version(), threads=1, seed=20261215,
