@@ -37,7 +37,7 @@ from experiments.x2c import (
     WARMUP_RUNS,
 )
 from experiments.x2c import accounting
-from experiments.x2c.candidates import PHASE1, PHASE2, PHASE2B, build_arm
+from experiments.x2c.candidates import PHASE1, PHASE2, PHASE2B, PHASE2C, build_arm
 from experiments.x2c.traces import load_trace
 
 
@@ -229,7 +229,9 @@ def run_suite(path, phase=1, *, approximate=False):
         arms.extend(a for a, spec in PHASE2.items() if spec['exact'] or approximate)
     elif phase == '2b':
         arms.extend(PHASE2B)
-    experiment = f'talos-x2c-phase{phase}' if phase in (2, '2b') else EXPERIMENT_NAME
+    elif phase == '2c':
+        arms.extend(PHASE2C)
+    experiment = f'talos-x2c-phase{phase}' if phase in (2, '2b', '2c') else EXPERIMENT_NAME
     results = dict(schema=SCHEMA_VERSION, experiment=experiment,
                    phase=phase, approximate_opt_in=approximate,
                    device='CPU tiny only; GPU unverified', torch=torch.__version__,
@@ -239,6 +241,9 @@ def run_suite(path, phase=1, *, approximate=False):
                               after=after, direct=accounting.probe_o_direct(tempfile.gettempdir())),
                    denominator='T0 full host footprint at the same measure_step, paired repeat',
                    gate=dict(mr=MR_MIN, tpr=TPR_MIN, per_cell=True), cells={})
+    if phase == '2c':
+        from experiments.x2c.eviction import probe_mechanisms
+        results['probe'].update(probe_mechanisms())
     for cell in CELLS:
         results['cells'][cell] = run_cell(cell, arms)
         accounting.atomic_write_json(path, results)
