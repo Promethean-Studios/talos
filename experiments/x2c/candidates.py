@@ -175,7 +175,13 @@ PHASE2B = {
     'X2C-A4': PHASE2['X2C-A4'],
 }
 
-ALL_CANDIDATES: Dict[str, Dict[str, Any]] = {**PHASE0_ARMS, **PHASE1, **PHASE2, **PHASE2B}
+PHASE2C = {
+    'X2C-D4+A4': PHASE2B['X2C-D4+A4'],
+    'X2C-D4+A4+TRUNC': dict(bank='D4+A4', exact=True, policy='verified truncate and queued replay'),
+    'X2C-A4+TRUNC': dict(bank='A4', exact=True, policy='verified truncate and demand replay'),
+}
+
+ALL_CANDIDATES: Dict[str, Dict[str, Any]] = {**PHASE0_ARMS, **PHASE1, **PHASE2, **PHASE2B, **PHASE2C}
 
 
 def build_arm(name: str, model: Any) -> Any:
@@ -198,6 +204,9 @@ def build_arm(name: str, model: Any) -> Any:
     if name == 'X2C-D4+A4':
         from experiments.x2c.policies import ScheduledLeaseManager
         return ScheduledLeaseManager(model)
+    if name in PHASE2C:
+        from experiments.x2c.eviction import BareTruncate, ScheduledTruncate
+        return {m.candidate: m for m in (BareTruncate, ScheduledTruncate)}[name](model)
     if name in PHASE2:
         from experiments.x2c.cold import ColdCompressionManager
         from experiments.x2c.policies import (BudgetManager, UtilityManager, LeaseManager,
