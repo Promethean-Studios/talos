@@ -172,6 +172,10 @@ def build_arm(name: str, model: Any) -> Any:
         from experiments.x2c.sessions import Tallx1ControlManager
 
         return Tallx1ControlManager(model)
+    if name == "TALLX2-PFX-COW":
+        from experiments.x2c.tallx2 import PublicCacheManager
+
+        return PublicCacheManager(model)
     spec = PHASE1.get(name)
     if spec is None:
         raise ValueError(f"unknown arm {name!r}")
